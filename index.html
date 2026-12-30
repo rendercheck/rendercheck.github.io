@@ -325,6 +325,12 @@
       logsLoading: false
     };
 
+    // GitHub Pages から Render のAPIプロキシへ接続する。
+    const API_BASE = 'https://render-pl1c.onrender.com';
+    const PING_TIMEOUT_MS = 15000;
+    const WAKE_RETRY_INTERVAL_MS = 4000;
+    const WAKE_MAX_WAIT_MS = 120000;
+
     const $ = (selector) => document.querySelector(selector);
     const statusBanner = $('#statusBanner');
     const statusTitle = $('#statusTitle');
@@ -585,18 +591,75 @@
       }
     }
 
-    // Renderにデプロイした管理サーバーのURL。API通信先を明示する。
-    const API_BASE_URL = 'https://render-pl1c.onrender.com';
+    async function pingOnce(timeoutMs = PING_TIMEOUT_MS) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(`${API_BASE}/api/ping`, {
+          method: 'GET', cache: 'no-store', signal: controller.signal
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (!data || data.status !== 'ok') throw new Error('ヘルスチェック応答が不正です。');
+        return data;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+
+    // Renderがスリープしていた場合、起動完了まで定期的にpingする。
+    async function wakeRenderServer() {
+      const startedAt = Date.now();
+      let attempt = 0;
+      while (Date.now() - startedAt < WAKE_MAX_WAIT_MS) {
+        attempt += 1;
+        const elapsed = Math.round((Date.now() - startedAt) / 1000);
+        setServerStatus(
+          'Renderサーバーを起動中です…',
+          `スリープからの復帰を待っています（${elapsed}秒経過・${attempt}回目）。画面を閉じずにお待ちください。`,
+          'checking'
+        );
+        try {
+          await pingOnce();
+          state.serverOnline = true;
+          setServerStatus('サーバー稼働中（オンライン）', 'Renderの復帰を確認しました。', 'online');
+          return true;
+        } catch (error) {
+          state.serverOnline = false;
+          await new Promise(resolve => window.setTimeout(resolve, WAKE_RETRY_INTERVAL_MS));
+        }
+      }
+      throw new Error('Renderの起動を120秒以内に確認できませんでした。時間をおいて「再接続」を押してください。');
+    }
 
     async function proxyRequest(account, endpoint, method = 'GET', body) {
       const payload = { apiKey: account.apiKey, endpoint, method };
       if (body !== undefined) payload.body = body;
 
-      const response = await fetch(`${API_BASE_URL}/api/proxy`, {
+      const send = () => fetch(`${API_BASE}/api/proxy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        cache: 'no-store'
       });
+
+      let response;
+      try {
+        response = await send();
+      } catch (error) {
+        // 読み取り(GET)だけは安全に再試行できる。操作系は二重実行防止のため再送しない。
+        state.serverOnline = false;
+        if (method.toUpperCase() !== 'GET') throw new Error('Renderとの通信に失敗しました。再接続後、操作結果を確認してから再実行してください。');
+        await wakeRenderServer();
+        response = await send();
+      }
+
+      if ([502, 503, 504].includes(response.status) && method.toUpperCase() === 'GET') {
+        state.serverOnline = false;
+        await wakeRenderServer();
+        response = await send();
+      }
+
       const raw = await response.text();
       let data = raw;
       try { data = raw ? JSON.parse(raw) : null; } catch { /* Render API may return plain text. */ }
@@ -607,6 +670,7 @@
           : (typeof data === 'string' && data ? data : `HTTP ${response.status}`);
         throw new Error(`${response.status} ${message}`);
       }
+      state.serverOnline = true;
       return data;
     }
 
@@ -713,31 +777,20 @@
     }
 
     async function connectAndLoad() {
-      setServerStatus('サーバーに接続しています…', '起動状態を確認しています。', 'checking');
+      setServerStatus('サーバーに接続しています…', 'Renderの起動状態を確認しています。', 'checking');
       $('#reconnectBtn').disabled = true;
       const delayTimer = window.setTimeout(() => {
-        setServerStatus('サーバーを起動中です…', 'スリープ復帰のため、初回は30〜50秒ほど（状況により約1分）かかる場合があります。', 'checking');
-      }, 2500);
+        setServerStatus('Renderサーバーを起動中です…', '無料プランのスリープから復帰しています。初回は最大約2分かかる場合があります。', 'checking');
+      }, 1800);
 
       try {
-        const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 120000);
-        let response;
-        try {
-          response = await fetch(`${API_BASE_URL}/api/ping`, { method: 'GET', cache: 'no-store', signal: controller.signal });
-        } finally {
-          window.clearTimeout(timeout);
-        }
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
-        if (!data || data.status !== 'ok') throw new Error('ヘルスチェック応答が不正です。');
-        state.serverOnline = true;
+        await wakeRenderServer();
         setServerStatus('サーバー稼働中（オンライン）', '接続に成功しました。Render APIを確認します。', 'online');
         await loadAllAccounts();
       } catch (error) {
         state.serverOnline = false;
-        setServerStatus('サーバーに接続できませんでした', `${error.name === 'AbortError' ? '接続がタイムアウトしました。' : error.message} 「再接続」を押して再試行してください。`, 'error');
-        showToast('管理サーバーへの接続に失敗しました。', 'error');
+        setServerStatus('サーバーに接続できませんでした', error.message || '接続に失敗しました。', 'error');
+        showToast('Renderサーバーへの接続に失敗しました。', 'error');
       } finally {
         window.clearTimeout(delayTimer);
         $('#reconnectBtn').disabled = false;
