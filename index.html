@@ -278,7 +278,35 @@
     .detail-actions .btn { width:100%; min-height:44px; justify-content:flex-start; padding:11px 14px; font-size:13px; }
     .detail-meta { display:grid; gap:11px; padding-top:15px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; line-height:1.55; overflow-wrap:anywhere; }
     .detail-meta strong { color:var(--text); }
-    .detail-logs { display:flex; flex-direction:column; min-height:65vh; }
+    .detail-main { min-width:0; display:flex; flex-direction:column; gap:14px; }
+    .metrics-panel { border:1px solid var(--line); border-radius:16px; background:var(--surface-2); padding:15px; }
+    .metrics-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
+    .metrics-head h3 { margin:0; font-size:15px; }
+    .metrics-controls { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+    .metrics-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .metric-card { min-width:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); padding:11px; }
+    .metric-card h4 { margin:0 0 7px; font-size:12px; display:flex; justify-content:space-between; gap:8px; }
+    .metric-card svg { width:100%; height:118px; display:block; overflow:visible; }
+    .metric-card .metric-meta { color:var(--muted); font-size:10px; margin-top:5px; }
+    .metric-card .metric-toggle { font-size:10px; font-weight:500; }
+    .detail-logs { display:flex; flex-direction:column; min-height:38vh; }
+    .detail-logs #logsOutput { min-height:180px; max-height:42vh; }
+    .detail-page.logs-fullscreen .detail-workspace { display:block; }
+    .detail-page.logs-fullscreen .detail-controls, .detail-page.logs-fullscreen .metrics-panel { display:none !important; }
+    .detail-page.logs-fullscreen .detail-logs { min-height:calc(100vh - 125px); }
+    .detail-page.logs-fullscreen .detail-logs #logsOutput { max-height:calc(100vh - 205px); min-height:60vh; }
+    .feature-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+    .feature-actions .btn { min-height:38px; justify-content:center; font-size:11px; }
+    .data-table { width:100%; border-collapse:collapse; font-size:12px; }
+    .data-table th,.data-table td { padding:9px 7px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; overflow-wrap:anywhere; }
+    .data-table input { max-width:100%; width:100%; min-width:0; }
+    .inline-form { display:grid; grid-template-columns:1fr 1fr auto; gap:8px; margin:10px 0; }
+    .inline-form input { min-width:0; }
+    .history-item { border:1px solid var(--line); background:var(--surface-2); border-radius:11px; padding:11px; margin:8px 0; }
+    .history-item p { margin:5px 0 0; color:var(--muted); font-size:11px; }
+    body[data-theme="dark"] .metric-card { background:#101b2b; }
+    @media(max-width:760px) { .metrics-grid { grid-template-columns:1fr; } .inline-form { grid-template-columns:1fr; } }
+
     .logs-toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:13px; border-bottom:1px solid var(--line); }
     .logs-toolbar small { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
     #logsOutput { flex:1; min-height:300px; max-height:calc(100vh - 235px); overflow:auto; margin-top:8px; border:1px solid var(--line); border-radius:12px; background:var(--surface); scrollbar-gutter:stable; }
@@ -392,7 +420,7 @@
             <option value="static_site">Static Site</option>
             <option value="private_service">Private Service</option>
             <option value="background_worker">Background Worker</option>
-            <option value="cron_job">Cron Job</option>
+            <option value="cron_job">Cron Job</option><option value="postgres">Postgres</option>
           </select>
         </div>
         <div class="account-errors" id="accountErrors"></div>
@@ -409,18 +437,25 @@
       <div class="detail-top">
         <button class="btn" id="backToServices" type="button">◁ メニューに戻る</button>
         <div><h2 id="detailServiceName">サービス名</h2><div class="detail-sub" id="detailServiceSub"></div></div>
-        <button class="btn ghost" id="detailThemeToggle" type="button">🌙 ダーク</button>
+        <div style="display:flex;gap:7px;flex-wrap:wrap"><button class="btn ghost" id="detailThemeToggle" type="button">🌙 ダーク</button></div>
       </div>
       <div class="detail-workspace">
         <aside class="detail-controls">
           <h3>サービス操作</h3>
           <div class="detail-actions" id="detailActions"></div>
+          <div class="feature-actions"><button class="btn" id="openEnvVars" type="button">環境変数</button><button class="btn" id="openEvents" type="button">イベント履歴</button><button class="btn" id="openEnvGroups" type="button">Environment Groups</button><button class="btn" id="openDeployHistory" type="button">デプロイ履歴</button><button class="btn" id="openApiExplorer" type="button">API Explorer</button></div>
           <div class="detail-meta" id="detailMeta"></div>
         </aside>
+        <div class="detail-main">
+        <section class="metrics-panel" id="metricsPanel">
+          <div class="metrics-head"><h3>リソースメトリクス</h3><div class="metrics-controls"><select id="metricsRange" aria-label="メトリクス期間"><option value="1">直近1時間</option><option value="6">直近6時間</option><option value="24">直近24時間</option></select><button class="btn small" id="refreshMetrics" type="button">↻ グラフ更新</button></div></div>
+          <div class="metrics-grid" id="metricsGrid"><div class="modal-empty">メトリクスを読み込んでいます…</div></div>
+        </section>
         <section class="detail-logs">
-          <div class="logs-toolbar"><div><h3>実行ログ</h3><small id="logCount">0 件保存</small></div><div class="log-toolbar-actions"><button class="btn small" id="logPollingToggle" type="button" aria-pressed="true">自動更新：ON</button><button class="btn small" id="refreshDetailLogs" type="button">↻ 今すぐ更新</button></div></div>
+          <div class="logs-toolbar"><div><h3>実行ログ</h3><small id="logCount">0 件保存</small></div><div class="log-toolbar-actions"><button class="btn small" id="logPollingToggle" type="button" aria-pressed="true">自動更新：ON</button><button class="btn small" id="refreshDetailLogs" type="button">↻ 今すぐ更新</button><button class="btn small" id="logsOnlyToggle" type="button" aria-pressed="false">▣ ログだけ表示</button></div></div>
           <div id="logsOutput" aria-live="polite"><div class="modal-empty">ログを取得しています…</div></div>
         </section>
+        </div>
       </div>
     </section>
     <div class="footer-note">APIキーはブラウザ内に保存されます。管理対象の操作はRender側で実行され、反映まで数十秒かかる場合があります。</div>
@@ -454,10 +489,14 @@
       activeDialogType: null,
       logPollTimer: null,
       logPollingEnabled: true,
-      logsLoading: false,
+      loadingLogKeys: new Set(),
       selectedService: null,
       logEntries: new Map(),
-      pendingAction: null
+      pendingAction: null,
+      metricData: new Map(),
+      metricVisible: new Map(),
+      metricLoading: false,
+      deployCache: new Map()
     };
 
     // GitHub Pages から Render のAPIプロキシへ接続する。
@@ -480,7 +519,8 @@
       static_site: 'Static Site',
       private_service: 'Private Service',
       background_worker: 'Background Worker',
-      cron_job: 'Cron Job'
+      cron_job: 'Cron Job',
+      postgres: 'Render Postgres'
     };
 
     function setServerStatus(title, detail = '', kind = 'checking') {
@@ -625,7 +665,7 @@
       button.textContent = label;
       button.dataset.action = action;
       button.dataset.serviceKey = service._key;
-      const unsupportedCron = service.type === 'cron_job' && ['restart', 'deploy'].includes(action);
+      const unsupportedCron = service.type === 'cron_job' && ['restart', 'deploy', 'deployClear'].includes(action);
       const serviceBusy = Array.from(state.busy).some((key) => key.startsWith(`${service._key}:`));
       button.disabled = unsupportedCron || serviceBusy;
       if (unsupportedCron) button.title = 'Cron Jobではこの操作はサポートされていません';
@@ -664,22 +704,34 @@
       state.selectedService=service; state.activeDialog=service; state.activeDialogType='logs';
       if(!state.logEntries.has(service._key)) state.logEntries.set(service._key,new Map());
       document.body.classList.add('detail-open');
+      $('#detailPage').classList.remove('logs-fullscreen');
+      $('#logsOnlyToggle').setAttribute('aria-pressed','false');
+      $('#logsOnlyToggle').textContent='▣ ログだけ表示';
       $('#detailServiceName').textContent=service.name||'(名前なし)';
       $('#detailServiceSub').textContent=`${service.accountLabel} · ${TYPE_LABELS[service.type]||service.type||'サービス'} · ${service.id}`;
       const actions=$('#detailActions'); actions.replaceChildren();
-      const choices=[['↻ 再起動','restart'],['▶ デプロイ','deploy'],[service.suspended==='suspended'?'▶ 再開':'Ⅱ 一時停止',service.suspended==='suspended'?'resume':'suspend']];
+      const choices=[['↻ 再起動','restart'],['▶ デプロイ','deploy'],['🧹 キャッシュ削除してデプロイ','deployClear'],[service.suspended==='suspended'?'▶ 再開':'Ⅱ 一時停止',service.suspended==='suspended'?'resume':'suspend']];
       for(const [label,action] of choices){
         const b=createActionButton(label,action,service);
         if(action==='suspend') b.classList.add('danger');
         actions.append(b);
       }
       const meta=$('#detailMeta'); meta.replaceChildren();
-      for(const [label,value] of [['状態',getStatus(service).label],['種類',TYPE_LABELS[service.type]||service.type||'不明'],['リージョン',service.region||'—'],['プラン',service.plan||'—'],['サービスID',service.id],['公開URL',service.url||'公開URLなし']]){
+      // Renderのonrender.comサブドメインはサービス名を基に決まる。
+      // APIレスポンスにURLが含まれる場合はそちらを優先し、なければサービス名から補完する。
+      const serviceName=String(service.name||'').trim();
+      const generatedSlug=serviceName.toLowerCase().normalize('NFKD').replace(/[^a-z0-9-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'');
+      const isPublicType=['web_service','static_site'].includes(String(service.type||'').toLowerCase());
+      const publicUrl=service.url||service.serviceDetails?.url||((isPublicType&&generatedSlug)?`https://${generatedSlug}.onrender.com`:null);
+      const region=service.region||service.serviceDetails?.region||'—';
+      const plan=service.plan||service.serviceDetails?.plan||'—';
+      for(const [label,value] of [['状態',getStatus(service).label],['種類',TYPE_LABELS[service.type]||service.type||'不明'],['リージョン',region],['プラン',plan],['サービスID',service.id],['公開URL',publicUrl||'公開URLなし']]){
         const row=document.createElement('div'); const strong=document.createElement('strong'); strong.textContent=label+'：'; row.append(strong,document.createTextNode(String(value))); meta.append(row);
       }
       $('#logsOutput').replaceChildren(); $('#logsOutput').textContent='ログを取得しています…';
       updateLogPollingButton();
       loadLogs(false, true);
+      loadMetrics();
       if(state.logPollingEnabled) startLogPolling();
     }
     function closeServicePage(){ stopLogPolling(); state.selectedService=null; state.activeDialog=null; state.activeDialogType=null; document.body.classList.remove('detail-open'); }
@@ -693,7 +745,7 @@
     }
 
     function askActionConfirmation(service,action){
-      const names={restart:'再起動',deploy:'デプロイ',suspend:'一時停止',resume:'再開'};
+      const names={restart:'再起動',deploy:'デプロイ',deployClear:'キャッシュ削除デプロイ',suspend:'一時停止',resume:'再開'};
       return new Promise(resolve=>{
         const dialog=$('#actionConfirm'); $('#confirmTitle').textContent=`${names[action]}の確認`;
         $('#confirmMessage').textContent=`「${service.name}」を${names[action]}します。本当に実行しますか？`;
@@ -832,6 +884,17 @@
         cursor = nextCursor;
         page += 1;
       }
+      // Postgresは /services とは別リソースなので専用APIからも一覧へ統合する。
+      try {
+        let pgCursor = null, pgPage = 0; const pgSeen = new Set();
+        while (pgPage < 100) {
+          const pgParams = new URLSearchParams({limit:'100'}); if (pgCursor) pgParams.set('cursor',pgCursor);
+          const pgData = await proxyRequest(account, `/v1/postgres?${pgParams.toString()}`);
+          const pgRows = unwrapCollection(pgData,'postgres'); if (!pgRows.length) break;
+          for (const row of pgRows) { const db=row?.postgres||row; if(db?.id) all.push({...db,type:'postgres',accountId:account.id,accountLabel:account.label,_key:`${account.id}::${db.id}`}); }
+          const next=(pgRows.at(-1)?.cursor)||pgData?.cursor||null; if(!next||pgRows.length<100||pgSeen.has(next))break;pgSeen.add(next);pgCursor=next;pgPage++;
+        }
+      } catch (error) { console.warn('Postgres一覧を取得できませんでした:', error.message); }
       return all;
     }
 
@@ -923,6 +986,7 @@
       const prompts = {
         restart: `「${service.name}」を再起動しますか？`,
         deploy: `「${service.name}」の最新コミットをデプロイしますか？`,
+        deployClear: `「${service.name}」のビルドキャッシュを削除してデプロイしますか？`,
         suspend: `「${service.name}」を一時停止しますか？`,
         resume: `「${service.name}」を再開しますか？`
       };
@@ -931,16 +995,18 @@
       const paths = {
         restart: `/v1/services/${encodeURIComponent(service.id)}/restart`,
         deploy: `/v1/services/${encodeURIComponent(service.id)}/deploys`,
+        deployClear: `/v1/services/${encodeURIComponent(service.id)}/deploys`,
         suspend: `/v1/services/${encodeURIComponent(service.id)}/suspend`,
         resume: `/v1/services/${encodeURIComponent(service.id)}/resume`
       };
       state.busy.add(actionKey);
       renderServices();
       try {
-        const result = await proxyRequest(account, paths[action], 'POST');
+        const result = await proxyRequest(account, paths[action], 'POST', action==='deployClear'?{clearCache:'clear'}:undefined);
         const messages = {
           restart: '再起動リクエストを送信しました。',
           deploy: '最新コミットのデプロイを開始しました。',
+          deployClear: 'キャッシュを削除してデプロイを開始しました。',
           suspend: '一時停止リクエストを送信しました。',
           resume: '再開リクエストを送信しました。'
         };
@@ -1010,7 +1076,7 @@
     }
 
     function closeDialog() {
-      stopLogPolling();
+      if(!state.selectedService || !state.logPollingEnabled) stopLogPolling();
       state.activeDialog = null;
       state.activeDialogType = null;
       if (typeof detailDialog.close === 'function' && detailDialog.open) detailDialog.close();
@@ -1093,18 +1159,20 @@
 
     async function loadLogs(silent, initialLoad = false) {
       const service=state.selectedService||state.activeDialog; const output=$('#logsOutput');
-      if(!service||!output||state.logsLoading)return;
+      if(!service||!output)return;
+      const serviceKey=service._key;
+      if(state.loadingLogKeys.has(serviceKey))return;
       const account=state.accounts.find(item=>item.id===service.accountId); if(!account)return;
-      if(!service.ownerId){ if(!silent) output.textContent='このサービスのownerIdを取得できないため、ログを要求できません。'; return; }
-      state.logsLoading=true;
+      if(!service.ownerId){ if(!silent && state.selectedService?._key===serviceKey) output.textContent='このサービスのownerIdを取得できないため、ログを要求できません。'; return; }
+      state.loadingLogKeys.add(serviceKey);
       try{
-        // 初回は直近24時間、更新時は直近10分を再取得して重複を除外する。
+        // サービス画面を開いた直後は直近24時間を優先して取得する。
         const end=new Date();
         let start=new Date(end.getTime()-(initialLoad?24*60*60*1000:10*60*1000));
+        if(!initialLoad && state.logEntries.get(serviceKey)?.size===0) start=new Date(end.getTime()-24*60*60*1000);
+        const serviceLogMap=state.logEntries.get(serviceKey)||new Map();
+        state.logEntries.set(serviceKey,serviceLogMap);
         let pageCount=0, hasMore=true;
-        if(!initialLoad && state.logEntries.get(service._key)?.size===0) start=new Date(end.getTime()-24*60*60*1000);
-        const serviceLogMap=state.logEntries.get(service._key)||new Map();
-        state.logEntries.set(service._key,serviceLogMap);
         while(hasMore && pageCount<10){
           const params=new URLSearchParams({ownerId:service.ownerId,resource:service.id,startTime:start.toISOString(),endTime:end.toISOString(),direction:'backward'});
           const data=await proxyRequest(account,`/v1/logs?${params.toString()}`);
@@ -1118,7 +1186,9 @@
           pageCount++;
           if(logs.length===0 && !hasMore) break;
         }
-        const entries=Array.from(state.logEntries.get(service._key).values()).sort((a,b)=>new Date(a.timestamp||0)-new Date(b.timestamp||0));
+        // 別サービスへ移動した後に前の通信が完了しても、表示を上書きしない。
+        if(state.selectedService?._key!==serviceKey)return;
+        const entries=Array.from(serviceLogMap.values()).sort((a,b)=>new Date(a.timestamp||0)-new Date(b.timestamp||0));
         const nearBottom=output.scrollHeight-output.scrollTop-output.clientHeight<60;
         output.replaceChildren();
         if(entries.length===0){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent='指定期間内のログはありません。自動更新をONにすると新しいログを取得します。';output.append(empty);}
@@ -1126,10 +1196,62 @@
         $('#logCount').textContent=`${entries.length.toLocaleString()} 件保存（このページを開いている間）${hasMore?' · さらに過去のログがあります':''}`;
         if(nearBottom) output.scrollTop=output.scrollHeight;
       }catch(error){
-        if(!silent){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent=`ログを取得できませんでした：${error.message}`;output.append(empty);}
-        if(silent) showToast(`ログ更新：${error.message}`,'error',5000);
-      }finally{state.logsLoading=false;}
+        if(state.selectedService?._key===serviceKey && !silent){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent=`ログを取得できませんでした：${error.message}`;output.replaceChildren(empty);}
+        if(state.selectedService?._key===serviceKey && silent) showToast(`ログ更新：${error.message}`,'error',5000);
+      }finally{state.loadingLogKeys.delete(serviceKey);}
     }
+
+
+    // Render API のメトリクスはサービス種別に応じて取得し、各グラフを個別に表示切替できる。
+    const METRIC_DEFS = [
+      {key:'cpu',label:'CPU使用率 / 使用量',endpoint:'/v1/metrics/cpu',types:['web_service','private_service','background_worker','cron_job','postgres'],unit:'CPU'},
+      {key:'memory',label:'メモリ使用量',endpoint:'/v1/metrics/memory',types:['web_service','private_service','background_worker','cron_job','postgres'],unit:'memory'},
+      {key:'disk-usage',label:'ディスク使用量',endpoint:'/v1/metrics/disk-usage',types:['web_service','private_service','background_worker','cron_job','postgres'],unit:'bytes'},
+      {key:'disk-capacity',label:'ディスク容量',endpoint:'/v1/metrics/disk-capacity',types:['web_service','private_service','background_worker','cron_job','postgres'],unit:'bytes'},
+      {key:'postgres-database-size',label:'Postgresデータベースサイズ',endpoint:'/v1/metrics/postgres-database-size',types:['postgres'],unit:'bytes'},
+      {key:'bandwidth-sources',label:'通信量（HTTP / WebSocket等）',endpoint:'/v1/metrics/bandwidth-sources',types:['web_service','private_service'],unit:'bytes'},
+      {key:'postgres-load',label:'Postgres負荷（アクティブセッション）',endpoint:'/v1/metrics/postgres-load',types:['postgres'],unit:'sessions'},
+      {key:'replication-lag',label:'Postgresレプリケーション遅延',endpoint:'/v1/metrics/replication-lag',types:['postgres'],unit:'seconds'},
+      {key:'postgres-replication-slot-lag',label:'論理レプリケーション遅延（WAL）',endpoint:'/v1/metrics/postgres-replication-slot-lag',types:['postgres'],unit:'bytes'},
+      {key:'postgres-replication-slot-retained-wal',label:'保持WALサイズ',endpoint:'/v1/metrics/postgres-replication-slot-retained-wal',types:['postgres'],unit:'bytes'}
+    ];
+    function metricEnabled(service,key){const m=state.metricVisible.get(service._key);return !m||m[key]!==false;}
+    function drawMetricChart(card,series){
+      const all=(series||[]).flatMap(s=>(s.values||[]).map(v=>({t:new Date(v.timestamp).getTime(),v:Number(v.value)}))).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v));
+      const svgNS='http://www.w3.org/2000/svg'; const svg=document.createElementNS(svgNS,'svg');svg.setAttribute('viewBox','0 0 600 150');svg.setAttribute('role','img');svg.setAttribute('aria-label','メトリクス折れ線グラフ');
+      if(!all.length){const t=document.createElementNS(svgNS,'text');t.setAttribute('x','300');t.setAttribute('y','78');t.setAttribute('text-anchor','middle');t.setAttribute('fill','currentColor');t.textContent='データなし';svg.append(t);card.append(svg);return;}
+      const min=Math.min(...all.map(p=>p.v)),max=Math.max(...all.map(p=>p.v)),span=max-min||1;const left=34,right=588,top=10,bottom=126;
+      for(let i=0;i<4;i++){const y=top+(bottom-top)*i/3;const line=document.createElementNS(svgNS,'line');line.setAttribute('x1',left);line.setAttribute('x2',right);line.setAttribute('y1',y);line.setAttribute('y2',y);line.setAttribute('stroke','currentColor');line.setAttribute('opacity','.13');svg.append(line);}
+      series.forEach((s,si)=>{const vals=(s.values||[]).map(v=>({t:new Date(v.timestamp).getTime(),v:Number(v.value)})).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v)).sort((a,b)=>a.t-b.t);if(!vals.length)return;const t0=Math.min(...all.map(p=>p.t)),t1=Math.max(...all.map(p=>p.t)),dt=t1-t0||1;const pts=vals.map(p=>`${left+(p.t-t0)/dt*(right-left)},${bottom-(p.v-min)/span*(bottom-top)}`).join(' ');const poly=document.createElementNS(svgNS,'polyline');poly.setAttribute('points',pts);poly.setAttribute('fill','none');poly.setAttribute('stroke',`hsl(${(si*83+208)%360} 72% 53%)`);poly.setAttribute('stroke-width','2.7');poly.setAttribute('stroke-linejoin','round');poly.setAttribute('stroke-linecap','round');svg.append(poly);});
+      const last=all.sort((a,b)=>a.t-b.t).at(-1);const meta=document.createElement('div');meta.className='metric-meta';meta.textContent=`最新値：${last.v.toLocaleString('ja-JP',{maximumFractionDigits:3})} · 最小 ${min.toLocaleString('ja-JP',{maximumFractionDigits:2})} · 最大 ${max.toLocaleString('ja-JP',{maximumFractionDigits:2})} · ${series[0]?.unit||''}`;card.append(svg,meta);
+    }
+    async function loadMetrics(){
+      const service=state.selectedService,grid=$('#metricsGrid');if(!service||!grid)return;const account=state.accounts.find(a=>a.id===service.accountId);if(!account)return;
+      const isPostgres=String(service.type||'').toLowerCase().includes('postgres');const defs=METRIC_DEFS.filter(d=>d.types.includes(isPostgres?'postgres':service.type));
+      if(!defs.length){grid.textContent='このサービス種別では取得可能なメトリクスがありません。';return;}
+      grid.replaceChildren();const range=Number($('#metricsRange')?.value||1),end=new Date(),start=new Date(end.getTime()-range*3600000);const params=new URLSearchParams({resource:service.id,startTime:start.toISOString(),endTime:end.toISOString(),resolutionSeconds:range===1?'60':range===6?'300':'900'});
+      await Promise.all(defs.map(async def=>{const card=document.createElement('article');card.className='metric-card';const head=document.createElement('h4');const title=document.createElement('span');title.textContent=def.label;const toggle=document.createElement('label');toggle.className='metric-toggle';const cb=document.createElement('input');cb.type='checkbox';cb.checked=metricEnabled(service,def.key);cb.addEventListener('change',()=>{const m=state.metricVisible.get(service._key)||{};m[def.key]=cb.checked;state.metricVisible.set(service._key,m);card.style.display=cb.checked?'block':'none';});toggle.append(cb,document.createTextNode(' 表示'));head.append(title,toggle);card.append(head);grid.append(card);card.style.display=cb.checked?'block':'none';
+        try{const data=await proxyRequest(account,`${def.endpoint}?${params}`);const series=Array.isArray(data)?data:(data?.data||[]);state.metricData.set(`${service._key}:${def.key}`,series);drawMetricChart(card,series);}catch(e){const error=document.createElement('div');error.className='metric-meta';error.textContent=`取得不可：${e.message}`;card.append(error);}
+      }));
+    }
+    function buildModal(service,title){state.activeDialog=service;const body=$('#dialogBody');body.replaceChildren();$('#dialogTitle').textContent=title;$('#dialogSubtitle').textContent=`${service.accountLabel} / ${service.name} / ${service.id}`;if(!detailDialog.open)detailDialog.showModal();return body;}
+    async function openEnvironmentVariables(){const service=state.selectedService,body=buildModal(service,'環境変数・シークレット');const account=state.accounts.find(a=>a.id===service.accountId);const wrap=document.createElement('div');wrap.textContent='環境変数を読み込んでいます…';body.append(wrap);try{const data=await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars?limit=100`);const rows=unwrapCollection(data,'envVars').map(x=>x.envVar||x);wrap.replaceChildren();const form=document.createElement('form');form.className='inline-form';const key=document.createElement('input');key.placeholder='KEY';key.required=true;const value=document.createElement('input');value.placeholder='VALUE';value.required=true;value.type='password';const add=document.createElement('button');add.className='btn primary';add.textContent='追加 / 更新';form.append(key,value,add);form.addEventListener('submit',async e=>{e.preventDefault();try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars/${encodeURIComponent(key.value)}`,'PUT',{value:value.value});showToast('環境変数を保存しました。','success');openEnvironmentVariables();}catch(err){showToast(err.message,'error');}});wrap.append(form);const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');head.innerHTML='<th>キー</th><th>値</th><th>操作</th>';table.append(head);for(const item of rows){const tr=document.createElement('tr'),k=document.createElement('td'),v=document.createElement('td'),a=document.createElement('td');k.textContent=item.key||'';const inp=document.createElement('input');inp.type='password';inp.value=item.value||'';inp.autocomplete='off';const reveal=document.createElement('button');reveal.className='btn small';reveal.textContent='表示';reveal.addEventListener('click',()=>inp.type=inp.type==='password'?'text':'password');const save=document.createElement('button');save.className='btn small';save.textContent='保存';save.addEventListener('click',async()=>{try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars/${encodeURIComponent(item.key)}`,'PUT',{value:inp.value});showToast(`${item.key}を更新しました`,'success');}catch(err){showToast(err.message,'error');}});const del=document.createElement('button');del.className='btn small danger';del.textContent='削除';del.addEventListener('click',async()=>{if(!confirm(`${item.key}を削除しますか？`))return;try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars/${encodeURIComponent(item.key)}`,'DELETE');openEnvironmentVariables();}catch(err){showToast(err.message,'error');}});v.append(inp,reveal);a.append(save,del);tr.append(k,v,a);table.append(tr);}wrap.append(table);const note=document.createElement('p');note.className='security-note';note.textContent='値は初期状態で非表示です。Render APIの権限によってはシークレット値を取得できない場合があります。変更後の反映にはデプロイが必要です。';wrap.append(note);}catch(e){wrap.textContent=`取得できませんでした：${e.message}`;}}
+    async function openEvents(){const service=state.selectedService,body=buildModal(service,'イベント履歴');const account=state.accounts.find(a=>a.id===service.accountId);const out=document.createElement('div');out.textContent='イベントを取得しています…';body.append(out);try{const data=await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/events?limit=100`);const rows=unwrapCollection(data,'events').map(x=>x.event||x);out.replaceChildren();if(!rows.length){out.textContent='イベントはありません。';return;}for(const ev of rows){const item=document.createElement('div');item.className='history-item';const h=document.createElement('strong');h.textContent=ev.type||'event';const p=document.createElement('p');p.textContent=`${ev.timestamp?new Date(ev.timestamp).toLocaleString('ja-JP'):''} · ${JSON.stringify(ev.details||{})}`;item.append(h,p);out.append(item);}}catch(e){out.textContent=`イベントを取得できませんでした：${e.message}`;}}
+    async function openDeployHistory(){const service=state.selectedService,body=buildModal(service,'デプロイ履歴・操作');const account=state.accounts.find(a=>a.id===service.accountId);const out=document.createElement('div');out.textContent='デプロイ履歴を取得しています…';body.append(out);try{const data=await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/deploys?limit=100`);const rows=unwrapCollection(data,'deploys').map(x=>x.deploy||x);out.replaceChildren();state.deployCache.set(service._key,rows);for(const dep of rows){const item=document.createElement('div');item.className='history-item';const h=document.createElement('strong');h.textContent=`${dep.status||'状態不明'} · ${dep.createdAt?new Date(dep.createdAt).toLocaleString('ja-JP'):''}`;const p=document.createElement('p');p.textContent=`${dep.id||''} · ${dep.commit?.id||''} · ${dep.commit?.message||''}`;item.append(h,p);const actions=document.createElement('div');actions.className='log-toolbar-actions';if(['created','queued','build_in_progress','update_in_progress','pre_deploy_in_progress'].includes(dep.status)){const cancel=document.createElement('button');cancel.className='btn small danger';cancel.textContent='キャンセル';cancel.addEventListener('click',async()=>{if(!confirm('このデプロイをキャンセルしますか？'))return;try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/deploys/${encodeURIComponent(dep.id)}/cancel`,'POST',{});showToast('キャンセル要求を送信しました','success');openDeployHistory();}catch(e){showToast(e.message,'error');}});actions.append(cancel);}if(dep.status==='deactivated'){const rollback=document.createElement('button');rollback.className='btn small';rollback.textContent='このバージョンへロールバック';rollback.addEventListener('click',async()=>{if(!confirm('このデプロイへロールバックしますか？自動デプロイ設定にも影響する場合があります。'))return;try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/rollback`,'POST',{deployId:dep.id});showToast('ロールバックを開始しました','success');openDeployHistory();}catch(e){showToast(`ロールバックできません：${e.message}`,'error');}});actions.append(rollback);}item.append(actions);out.append(item);}}catch(e){out.textContent=`履歴を取得できませんでした：${e.message}`;}}
+    async function openEnvironmentGroups(){const service=state.selectedService,body=buildModal(service,'Environment Groups');const account=state.accounts.find(a=>a.id===service.accountId);const out=document.createElement('div');out.textContent='Environment Groupsを取得しています…';body.append(out);try{const data=await proxyRequest(account,'/v1/env-groups?limit=100');const rows=unwrapCollection(data,'envGroups').map(x=>x.envGroup||x);out.replaceChildren();const form=document.createElement('form');form.className='inline-form';const name=document.createElement('input');name.placeholder='グループ名';name.required=true;const vars=document.createElement('textarea');vars.placeholder='KEY=value（1行ずつ）';vars.rows=2;const create=document.createElement('button');create.className='btn primary';create.textContent='作成';form.append(name,vars,create);form.addEventListener('submit',async e=>{e.preventDefault();const envVars=vars.value.split(/\r?\n/).filter(Boolean).map(line=>{const i=line.indexOf('=');return {key:line.slice(0,i).trim(),value:line.slice(i+1)};}).filter(x=>x.key);try{await proxyRequest(account,'/v1/env-groups','POST',{name:name.value,ownerId:service.ownerId,envVars});showToast('Environment Groupを作成しました','success');openEnvironmentGroups();}catch(err){showToast(err.message,'error');}});out.append(form);for(const group of rows){const item=document.createElement('div');item.className='history-item';const h=document.createElement('strong');h.textContent=group.name||group.id;const p=document.createElement('p');p.textContent=`ID: ${group.id} · リンク済みサービス: ${(group.serviceLinks||[]).map(x=>x.name).join(', ')||'なし'}`;item.append(h,p);const rename=document.createElement('button');rename.className='btn small';rename.textContent='名前を変更';rename.addEventListener('click',async()=>{const next=prompt('新しいグループ名',group.name||'');if(!next||next===group.name)return;try{await proxyRequest(account,`/v1/env-groups/${encodeURIComponent(group.id)}`,'PATCH',{name:next});showToast('グループ名を更新しました','success');openEnvironmentGroups();}catch(err){showToast(err.message,'error');}});item.append(rename);const groupVars=document.createElement('div');groupVars.className='inline-form';const varKey=document.createElement('input');varKey.placeholder='環境変数 KEY';const varValue=document.createElement('input');varValue.placeholder='VALUE';varValue.type='password';const saveVar=document.createElement('button');saveVar.className='btn small';saveVar.textContent='変数を追加 / 更新';saveVar.addEventListener('click',async()=>{if(!varKey.value.trim())return showToast('KEYを入力してください','error');try{await proxyRequest(account,`/v1/env-groups/${encodeURIComponent(group.id)}/env-vars/${encodeURIComponent(varKey.value.trim())}`,'PUT',{value:varValue.value});showToast('グループ変数を保存しました','success');openEnvironmentGroups();}catch(err){showToast(err.message,'error');}});groupVars.append(varKey,varValue,saveVar);item.append(groupVars);const del=document.createElement('button');del.className='btn small danger';del.textContent='削除';del.addEventListener('click',async()=>{if(!confirm(`Environment Group「${group.name}」を削除しますか？関連サービスへの影響を確認してください。`))return;try{await proxyRequest(account,`/v1/env-groups/${encodeURIComponent(group.id)}`,'DELETE');openEnvironmentGroups();}catch(err){showToast(err.message,'error');}});item.append(del);out.append(item);}}catch(e){out.textContent=`Environment Groupsを取得できませんでした：${e.message}`;}}
+    function openApiExplorer(){
+      const service=state.selectedService,body=buildModal(service,'Render API Explorer');const account=state.accounts.find(a=>a.id===service.accountId);
+      const note=document.createElement('p');note.className='security-note';note.textContent='Render APIの /v1/ 以下のエンドポイントを直接実行できます。APIキーの権限とAPI仕様に従ってください。変更・削除・デプロイなどの操作は取り消せない場合があります。';body.append(note);
+      const form=document.createElement('form');form.className='form-stack';const method=document.createElement('select');for(const m of ['GET','POST','PUT','PATCH','DELETE']){const o=document.createElement('option');o.value=m;o.textContent=m;method.append(o);}const endpoint=document.createElement('input');endpoint.value=`/v1/services/${encodeURIComponent(service.id)}`;endpoint.placeholder='/v1/...';endpoint.required=true;const payload=document.createElement('textarea');payload.rows=5;payload.placeholder='JSON body（GET以外）';const run=document.createElement('button');run.className='btn primary';run.textContent='APIを実行';form.append(method,endpoint,payload,run);const output=document.createElement('pre');output.style.cssText='white-space:pre-wrap;overflow:auto;max-height:42vh;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);font-size:11px';output.textContent='実行結果がここに表示されます。';form.addEventListener('submit',async e=>{e.preventDefault();const path=endpoint.value.trim();if(!path.startsWith('/v1/')||path.startsWith('//')||path.includes('\\')){output.textContent='エラー：/v1/ で始まるRender APIパスを入力してください。';return;}let data;try{if(payload.value.trim())data=JSON.parse(payload.value);}catch(err){output.textContent=`JSON形式エラー：${err.message}`;return;}if(method.value!=='GET'&&['DELETE','POST','PUT','PATCH'].includes(method.value)&&!confirm(`${method.value} ${path} を実行しますか？`))return;run.disabled=true;run.textContent='実行中…';try{const result=await proxyRequest(account,path,method.value,data);output.textContent=JSON.stringify(result,null,2);}catch(err){output.textContent=`APIエラー：${err.message}`;}finally{run.disabled=false;run.textContent='APIを実行';}});body.append(form,output);
+    }
+    $('#openEnvVars').addEventListener('click',openEnvironmentVariables);
+    $('#openEvents').addEventListener('click',openEvents);
+    $('#openDeployHistory').addEventListener('click',openDeployHistory);
+    $('#openEnvGroups').addEventListener('click',openEnvironmentGroups);
+    $('#openApiExplorer').addEventListener('click',openApiExplorer);
+    $('#refreshMetrics').addEventListener('click',loadMetrics);
+    $('#metricsRange').addEventListener('change',loadMetrics);
+    $('#logsOnlyToggle').addEventListener('click',()=>{const page=$('#detailPage'),on=!page.classList.contains('logs-fullscreen');page.classList.toggle('logs-fullscreen',on);$('#logsOnlyToggle').setAttribute('aria-pressed',String(on));$('#logsOnlyToggle').textContent=on?'▣ 通常表示に戻す':'▣ ログだけ表示';});
 
     $('#keyForm').addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -1188,7 +1310,7 @@
     detailDialog.addEventListener('click', (event) => {
       if (event.target === detailDialog) closeDialog();
     });
-    detailDialog.addEventListener('close', stopLogPolling);
+    detailDialog.addEventListener('close', () => { if(state.selectedService && state.logPollingEnabled) startLogPolling(); else stopLogPolling(); });
 
     // 初期化：保存済みキーを読み込み、直ちにヘルスチェックを開始する。
     state.accounts = readAccounts();
