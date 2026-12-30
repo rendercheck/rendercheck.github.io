@@ -8,14 +8,14 @@
   <title>Render Manager</title>
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #090e1b;
-      --surface: #111a2b;
-      --surface-2: #172338;
-      --surface-3: #1d2b43;
-      --line: #263650;
-      --text: #edf3ff;
-      --muted: #9aa9c1;
+      color-scheme: light;
+      --bg: #f3f6fb;
+      --surface: #ffffff;
+      --surface-2: #f7f9fc;
+      --surface-3: #edf2f8;
+      --line: #dce3ed;
+      --text: #182438;
+      --muted: #66758b;
       --blue: #6ea8ff;
       --blue-2: #3679e8;
       --green: #35c98a;
@@ -209,6 +209,7 @@
         </div>
       </div>
       <div class="top-actions">
+        <button class="btn ghost" id="themeToggle" type="button">🌙 ダーク</button>
         <button class="btn ghost" id="reconnectBtn" type="button">↻ 再接続</button>
         <button class="btn primary" id="refreshBtn" type="button">すべて再読み込み</button>
       </div>
@@ -293,6 +294,24 @@
         </div>
       </main>
     </div>
+    <section class="detail-page" id="detailPage" aria-live="polite">
+      <div class="detail-top">
+        <button class="btn" id="backToServices" type="button">◁ メニューに戻る</button>
+        <button class="btn ghost" id="detailThemeToggle" type="button">🌙 ダーク</button>
+        <div><h2 id="detailServiceName">サービス名</h2><div class="detail-sub" id="detailServiceSub"></div></div>
+      </div>
+      <div class="detail-workspace">
+        <aside class="detail-controls">
+          <h3>サービス操作</h3>
+          <div class="detail-actions" id="detailActions"></div>
+          <div class="detail-meta" id="detailMeta"></div>
+        </aside>
+        <section class="detail-logs">
+          <div class="logs-toolbar"><div><h3>実行ログ</h3><small id="logCount">0 件保存</small></div><button class="btn small" id="refreshDetailLogs" type="button">↻ ログを更新</button></div>
+          <div id="logsOutput" aria-live="polite"><div class="modal-empty">ログを取得しています…</div></div>
+        </section>
+      </div>
+    </section>
     <div class="footer-note">APIキーはブラウザ内に保存されます。管理対象の操作はRender側で実行され、反映まで数十秒かかる場合があります。</div>
   </div>
 
@@ -306,6 +325,7 @@
     </div>
     <div class="modal-body" id="dialogBody"></div>
   </dialog>
+  <dialog class="confirm-dialog" id="actionConfirm"><div class="confirm-content"><h3 id="confirmTitle">実行確認</h3><p id="confirmMessage">本当に実行しますか？</p><div class="confirm-actions"><button class="btn" id="confirmCancel" type="button">キャンセル</button><button class="btn danger" id="confirmExecute" type="button">実行する</button></div></div></dialog>
   <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
 
   <script>
@@ -322,7 +342,10 @@
       activeDialog: null,
       activeDialogType: null,
       logPollTimer: null,
-      logsLoading: false
+      logsLoading: false,
+      selectedService: null,
+      logEntries: new Map(),
+      pendingAction: null
     };
 
     // GitHub Pages から Render のAPIプロキシへ接続する。
@@ -501,94 +524,62 @@
     function renderServices() {
       updateStats();
       const visible = state.services.filter(matchesFilters);
-      $('#serviceSummary').textContent = `${visible.length} / ${state.services.length} サービスを表示中`;
+      $('#serviceSummary').textContent = `${visible.length} / ${state.services.length} サービス`;
       servicesGrid.replaceChildren();
-
       if (visible.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'empty-state';
-        const icon = document.createElement('div');
-        icon.className = 'empty-icon';
-        icon.textContent = state.services.length === 0 ? '⌁' : '⌕';
-        const heading = document.createElement('strong');
-        const paragraph = document.createElement('p');
-        if (state.accounts.length === 0) {
-          heading.textContent = 'APIキーを登録してください';
-          paragraph.textContent = '左側のAPIキー管理からRender APIキーを追加すると、アカウント内のサービスを自動取得します。';
-        } else if (state.refreshing) {
-          heading.textContent = 'サービスを取得しています';
-          paragraph.textContent = '各アカウントに接続しています。初回はRender側の起動待ちが発生することがあります。';
-        } else if (state.services.length > 0) {
-          heading.textContent = '条件に一致するサービスがありません';
-          paragraph.textContent = '検索文字や絞り込み条件を変更してください。';
-        } else {
-          heading.textContent = 'サービスが見つかりません';
-          paragraph.textContent = 'APIキーの権限やアカウント内のサービスを確認してから、再読み込みしてください。';
-        }
-        empty.append(icon, heading, paragraph);
-        servicesGrid.append(empty);
-        return;
+        const empty = document.createElement('div'); empty.className='empty-state';
+        const heading=document.createElement('strong'); const paragraph=document.createElement('p');
+        heading.textContent = state.accounts.length===0 ? 'APIキーを登録してください' : (state.refreshing?'サービスを取得しています':'サービスが見つかりません');
+        paragraph.textContent = state.accounts.length===0 ? '左側のAPIキー管理からRender APIキーを追加してください。' : '検索・絞り込み条件を確認してください。';
+        empty.append(heading,paragraph); servicesGrid.append(empty); return;
       }
-
       for (const service of visible) {
-        const card = document.createElement('article');
-        card.className = 'service-card';
-        const top = document.createElement('div');
-        top.className = 'service-top';
-        const nameWrap = document.createElement('div');
-        nameWrap.className = 'service-name-wrap';
-        const name = document.createElement('h3');
-        name.className = 'service-name';
-        name.textContent = service.name || '(名前なし)';
-        const account = document.createElement('div');
-        account.className = 'service-account';
-        account.textContent = service.accountLabel;
-        nameWrap.append(name, account);
-        const statusInfo = getStatus(service);
-        const badge = document.createElement('span');
-        badge.className = `badge ${statusInfo.className}`.trim();
-        badge.textContent = statusInfo.label;
-        top.append(nameWrap, badge);
-
-        const id = document.createElement('div');
-        id.className = 'service-id';
-        id.textContent = service.id || 'IDなし';
-
-        const details = document.createElement('div');
-        details.className = 'service-details';
-        details.append(
-          makeDetail('種類', TYPE_LABELS[service.type] || service.type || '不明'),
-          makeDetail('リージョン', service.region),
-          makeDetail('プラン', service.plan)
-        );
-
-        const url = safeExternalUrl(service.url);
-        const urlLine = document.createElement('div');
-        if (url) {
-          const link = document.createElement('a');
-          link.className = 'service-url';
-          link.href = url;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.textContent = url;
-          urlLine.append(link);
-        } else {
-          urlLine.className = 'service-url muted';
-          urlLine.textContent = '公開URLなし';
-        }
-
-        const actions = document.createElement('div');
-        actions.className = 'service-actions';
-        actions.append(
-          createActionButton('↻ 再起動', 'restart', service),
-          createActionButton('▶ デプロイ', 'deploy', service),
-          createActionButton(service.suspended === 'suspended' ? '再開' : '一時停止', service.suspended === 'suspended' ? 'resume' : 'suspend', service),
-          createActionButton('Deploys', 'deploys', service),
-          createActionButton('Logs', 'logs', service)
-        );
-        card.append(top, id, details, urlLine, actions);
-        servicesGrid.append(card);
+        const card=document.createElement('button'); card.type='button'; card.className='service-card service-list-item';
+        card.dataset.openService=service._key; card.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:15px;text-align:left;width:100%;cursor:pointer;min-height:72px';
+        const left=document.createElement('span'); left.style.cssText='display:flex;align-items:center;gap:12px;min-width:0';
+        const marker=document.createElement('span'); marker.textContent='▣'; marker.style.cssText='font-size:20px;color:var(--blue);flex:0 0 auto';
+        const nameWrap=document.createElement('span'); nameWrap.style.cssText='display:grid;gap:5px;min-width:0';
+        const name=document.createElement('strong'); name.className='service-name'; name.textContent=service.name||'(名前なし)';
+        nameWrap.append(name); left.append(marker,nameWrap);
+        const arrow=document.createElement('span'); arrow.textContent='›'; arrow.style.cssText='font-size:23px;color:var(--muted);margin-left:8px';
+        const right=document.createElement('span'); right.style.cssText='display:flex;align-items:center;flex:0 0 auto'; right.append(arrow);
+        card.append(left,right); servicesGrid.append(card);
       }
+    }
+
+    function openServicePage(service) {
+      stopLogPolling();
+      state.selectedService=service; state.activeDialog=service; state.activeDialogType='logs';
+      if(!state.logEntries.has(service._key)) state.logEntries.set(service._key,new Map());
+      document.body.classList.add('detail-open');
+      $('#detailServiceName').textContent=service.name||'(名前なし)';
+      $('#detailServiceSub').textContent=`${service.accountLabel} · ${TYPE_LABELS[service.type]||service.type||'サービス'} · ${service.id}`;
+      const actions=$('#detailActions'); actions.replaceChildren();
+      const choices=[['↻ 再起動','restart'],['▶ デプロイ','deploy'],[service.suspended==='suspended'?'▶ 再開':'Ⅱ 一時停止',service.suspended==='suspended'?'resume':'suspend']];
+      for(const [label,action] of choices){ const b=createActionButton(label,action,service); b.classList.add(action==='suspend'?'danger':''); actions.append(b); }
+      const meta=$('#detailMeta'); meta.replaceChildren();
+      for(const [label,value] of [['状態',getStatus(service).label],['種類',TYPE_LABELS[service.type]||service.type||'不明'],['リージョン',service.region||'—'],['プラン',service.plan||'—'],['サービスID',service.id],['公開URL',service.url||'公開URLなし']]){
+        const row=document.createElement('div'); const strong=document.createElement('strong'); strong.textContent=label+'：'; row.append(strong,document.createTextNode(String(value))); meta.append(row);
+      }
+      $('#logsOutput').replaceChildren(); $('#logsOutput').textContent='ログを取得しています…';
+      loadLogs(false); startLogPolling();
+    }
+    function closeServicePage(){ stopLogPolling(); state.selectedService=null; state.activeDialog=null; state.activeDialogType=null; document.body.classList.remove('detail-open'); }
+
+    function askActionConfirmation(service,action){
+      const names={restart:'再起動',deploy:'デプロイ',suspend:'一時停止',resume:'再開'};
+      return new Promise(resolve=>{
+        const dialog=$('#actionConfirm'); $('#confirmTitle').textContent=`${names[action]}の確認`;
+        $('#confirmMessage').textContent=`「${service.name}」を${names[action]}します。本当に実行しますか？`;
+        state.pendingAction=()=>{ state.pendingAction=null; dialog.close(); resolve(true); };
+        const cancel=()=>{ state.pendingAction=null; dialog.close(); resolve(false); };
+        const yes=$('#confirmExecute'), no=$('#confirmCancel');
+        const cleanup=()=>{yes.removeEventListener('click',accept);no.removeEventListener('click',reject);};
+        const accept=()=>{cleanup(); state.pendingAction();}; const reject=()=>{cleanup();cancel();};
+        yes.addEventListener('click',accept); no.addEventListener('click',reject);
+        dialog.addEventListener('cancel',function onCancel(){cleanup();cancel();},{once:true});
+        dialog.showModal();
+      });
     }
 
     async function pingOnce(timeoutMs = PING_TIMEOUT_MS) {
@@ -809,7 +800,7 @@
         suspend: `「${service.name}」を一時停止しますか？`,
         resume: `「${service.name}」を再開しますか？`
       };
-      if (prompts[action] && !window.confirm(prompts[action])) return;
+      if (prompts[action] && !(await askActionConfirmation(service, action))) return;
 
       const paths = {
         restart: `/v1/services/${encodeURIComponent(service.id)}/restart`,
@@ -910,9 +901,9 @@
     function startLogPolling() {
       if (state.logPollTimer) window.clearInterval(state.logPollTimer);
       state.logPollTimer = null;
-      if (!state.activeDialog || state.activeDialogType !== 'logs') return;
+      if (!state.selectedService) return;
       state.logPollTimer = window.setInterval(() => {
-        if (detailDialog.open && state.activeDialogType === 'logs') loadLogs(true);
+        if (state.selectedService) loadLogs(true);
       }, 5000);
       showToast('ログの自動更新を開始しました（5秒間隔）。', 'info', 2800);
     }
@@ -966,62 +957,33 @@
     }
 
     async function loadLogs(silent) {
-      const service = state.activeDialog;
-      const output = $('#logsOutput');
-      if (!service || !output || state.logsLoading) return;
-      const account = state.accounts.find((item) => item.id === service.accountId);
-      if (!account) return;
-      if (!service.ownerId) {
-        output.textContent = 'このサービスのownerIdを取得できないため、ログを要求できません。';
-        return;
-      }
-
-      state.logsLoading = true;
-      if (!silent) output.innerHTML = '<div class="modal-empty">ログを取得しています…</div>';
-      try {
-        const end = new Date();
-        const start = new Date(end.getTime() - 60 * 60 * 1000);
-        const params = new URLSearchParams({
-          ownerId: service.ownerId,
-          resource: service.id,
-          startTime: start.toISOString(),
-          endTime: end.toISOString(),
-          direction: 'backward',
-          limit: '100',
-          type: 'app'
-        });
-        const data = await proxyRequest(account, `/v1/logs?${params.toString()}`);
-        const logs = data && Array.isArray(data.logs) ? data.logs : [];
-        output.replaceChildren();
-        if (logs.length === 0) {
-          const empty = document.createElement('div');
-          empty.className = 'modal-empty';
-          empty.textContent = '直近1時間のアプリログはありません。';
-          output.append(empty);
-          return;
+      const service=state.selectedService||state.activeDialog; const output=$('#logsOutput');
+      if(!service||!output||state.logsLoading)return;
+      const account=state.accounts.find(item=>item.id===service.accountId); if(!account)return;
+      if(!service.ownerId){ if(!silent) output.textContent='このサービスのownerIdを取得できないため、ログを要求できません。'; return; }
+      state.logsLoading=true;
+      try{
+        const end=new Date(); const start=new Date(end.getTime()-60*60*1000);
+        const params=new URLSearchParams({ownerId:service.ownerId,resource:service.id,startTime:start.toISOString(),endTime:end.toISOString(),direction:'backward',limit:'100',type:'app'});
+        const data=await proxyRequest(account,`/v1/logs?${params.toString()}`);
+        const logs=data&&Array.isArray(data.logs)?data.logs:[];
+        if(!state.logEntries.has(service._key)) state.logEntries.set(service._key,new Map());
+        const serviceLogMap=state.logEntries.get(service._key);
+        for(const log of logs){
+          const timestamp=log.timestamp||''; const message=log.message||JSON.stringify(log); const key=`${timestamp}|${message}`;
+          if(!serviceLogMap.has(key)) serviceLogMap.set(key,{timestamp,message});
         }
-        for (const log of logs) {
-          const line = document.createElement('div');
-          line.className = 'log-line';
-          const time = document.createElement('span');
-          time.className = 'log-time';
-          time.textContent = log.timestamp ? new Date(log.timestamp).toLocaleString('ja-JP') : '時刻不明';
-          const message = document.createElement('span');
-          message.className = 'log-message';
-          message.textContent = log.message || JSON.stringify(log);
-          line.append(time, message);
-          output.append(line);
-        }
-      } catch (error) {
+        const entries=Array.from(serviceLogMap.values()).sort((a,b)=>new Date(a.timestamp||0)-new Date(b.timestamp||0));
+        const nearBottom=output.scrollHeight-output.scrollTop-output.clientHeight<60;
         output.replaceChildren();
-        const empty = document.createElement('div');
-        empty.className = 'modal-empty';
-        empty.textContent = `ログを取得できませんでした：${error.message}`;
-        output.append(empty);
-        if (silent) showToast(`ログ自動更新：${error.message}`, 'error', 5000);
-      } finally {
-        state.logsLoading = false;
-      }
+        if(entries.length===0){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent='ログはまだありません。自動更新中です。';output.append(empty);}
+        for(const entry of entries){const line=document.createElement('div');line.className='log-line';const time=document.createElement('span');time.className='log-time';time.textContent=entry.timestamp?new Date(entry.timestamp).toLocaleString('ja-JP'):'時刻不明';const msg=document.createElement('span');msg.className='log-message';msg.textContent=entry.message;line.append(time,msg);output.append(line);}
+        $('#logCount').textContent=`${entries.length.toLocaleString()} 件保存（このページを開いている間）`;
+        if(nearBottom) output.scrollTop=output.scrollHeight;
+      }catch(error){
+        if(!silent){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent=`ログを取得できませんでした：${error.message}`;output.append(empty);}
+        if(silent) showToast(`ログ自動更新：${error.message}`,'error',5000);
+      }finally{state.logsLoading=false;}
     }
 
     $('#keyForm').addEventListener('submit', async (event) => {
@@ -1060,16 +1022,1070 @@
       showToast('APIキーをブラウザから削除しました。Render側のキーは必要に応じて失効してください。', 'success', 6000);
     });
 
-    servicesGrid.addEventListener('click', (event) => {
-      const button = event.target.closest('[data-action]');
-      if (!button || button.disabled) return;
-      const service = state.services.find((item) => item._key === button.dataset.serviceKey);
-      if (!service) return;
-      const action = button.dataset.action;
-      if (action === 'deploys' || action === 'logs') openDialog(service, action);
-      else performServiceAction(service, action);
+    servicesGrid.addEventListener('click',(event)=>{const card=event.target.closest('[data-open-service]');if(!card)return;const service=state.services.find(item=>item._key===card.dataset.openService);if(service)openServicePage(service);});
+    $('#detailActions').addEventListener('click',(event)=>{const button=event.target.closest('[data-action]');if(!button||button.disabled)return;const service=state.selectedService;if(service)performServiceAction(service,button.dataset.action);});
+    $('#backToServices').addEventListener('click',closeServicePage);
+    $('#refreshDetailLogs').addEventListener('click',()=>loadLogs(false));
+
+    const savedTheme=localStorage.getItem('render_manager_theme')||'light'; document.body.dataset.theme=savedTheme;
+    function updateThemeButton(){ const label=document.body.dataset.theme==='dark'?'☀️ ライト':'🌙 ダーク'; $('#themeToggle').textContent=label; $('#detailThemeToggle').textContent=label; }
+    updateThemeButton();
+    $('#detailThemeToggle').addEventListener('click',()=>$('#themeToggle').click());
+    $('#themeToggle').addEventListener('click',()=>{document.body.dataset.theme=document.body.dataset.theme==='dark'?'light':'dark';localStorage.setItem('render_manager_theme',document.body.dataset.theme);updateThemeButton();});
+    $('#refreshBtn').addEventListener('click', () => loadAllAccounts());
+    $('#refreshInlineBtn').addEventListener('click', () => loadAllAccounts());
+    $('#reconnectBtn').addEventListener('click', () => connectAndLoad());
+    $('#searchInput').addEventListener('input', renderServices);
+    $('#statusFilter').addEventListener('change', renderServices);
+    $('#typeFilter').addEventListener('change', renderServices);
+    $('#closeDialogBtn').addEventListener('click', closeDialog);
+    detailDialog.addEventListener('click', (event) => {
+      if (event.target === detailDialog) closeDialog();
+    });
+    detailDialog.addEventListener('close', stopLogPolling);
+
+    // 初期化：保存済みキーを読み込み、直ちにヘルスチェックを開始する。
+    state.accounts = readAccounts();
+    renderAccounts();
+    renderServices();
+    connectAndLoad();
+  </script>
+</body>
+</html>
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="description" content="複数のRenderアカウントとサービスをまとめて管理するローカルキー保存型パネル">
+  <title>Render Manager</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f6fb;
+      --surface: #ffffff;
+      --surface-2: #f7f9fc;
+      --surface-3: #edf2f8;
+      --line: #dce3ed;
+      --text: #182438;
+      --muted: #66758b;
+      --blue: #6ea8ff;
+      --blue-2: #3679e8;
+      --green: #35c98a;
+      --yellow: #f5bd4f;
+      --red: #ff6b78;
+      --shadow: 0 18px 50px rgba(0, 0, 0, .28);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(900px 480px at 88% -10%, rgba(53, 111, 202, .18), transparent 65%),
+        radial-gradient(750px 450px at -10% 20%, rgba(76, 89, 170, .11), transparent 60%),
+        var(--bg);
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .48; }
+    a { color: #9cc3ff; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .shell { width: min(1440px, calc(100% - 36px)); margin: 0 auto; padding: 26px 0 56px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+    .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .brand-mark {
+      display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 auto;
+      border: 1px solid rgba(126, 174, 255, .35); border-radius: 14px;
+      background: linear-gradient(145deg, #244c87, #152b4a); box-shadow: 0 7px 22px rgba(31, 95, 179, .25);
+      font-weight: 900; letter-spacing: -1px; color: white;
+    }
+    h1 { margin: 0; font-size: clamp(21px, 3vw, 28px); letter-spacing: -.7px; }
+    .subtitle { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .top-actions { display: flex; align-items: center; gap: 9px; }
+    .status-banner {
+      display: flex; align-items: center; gap: 11px; padding: 13px 16px; margin-bottom: 19px;
+      border: 1px solid var(--line); border-radius: 14px; background: rgba(17, 26, 43, .88); color: #c9d5e8;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, .13); font-size: 13px;
+    }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 0 4px rgba(245, 189, 79, .11); flex: 0 0 auto; }
+    .status-banner.online .status-dot { background: var(--green); box-shadow: 0 0 0 4px rgba(53, 201, 138, .11); }
+    .status-banner.error .status-dot { background: var(--red); box-shadow: 0 0 0 4px rgba(255, 107, 120, .12); }
+    .status-copy { min-width: 0; flex: 1; }
+    .status-copy strong { display: block; font-size: 13px; font-weight: 700; }
+    .status-copy span { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; margin-bottom: 18px; }
+    .stat-card, .panel, .service-card {
+      border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(155deg, rgba(20, 31, 51, .98), rgba(14, 23, 39, .98));
+      box-shadow: var(--shadow);
+    }
+    .stat-card { min-height: 95px; padding: 16px 18px; }
+    .stat-label { color: var(--muted); font-size: 11px; letter-spacing: .2px; }
+    .stat-value { margin-top: 8px; font-size: 27px; font-weight: 800; letter-spacing: -.8px; font-variant-numeric: tabular-nums; }
+    .stat-note { margin-top: 1px; color: #8393ad; font-size: 10px; }
+    .main-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 17px; align-items: start; }
+    .sidebar { display: grid; gap: 15px; }
+    .panel { padding: 18px; }
+    .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
+    .panel-heading h2, .section-heading h2 { margin: 0; font-size: 15px; letter-spacing: -.2px; }
+    .panel-heading small { color: var(--muted); font-size: 10px; }
+    .form-stack { display: grid; gap: 10px; }
+    .field-label { display: block; margin: 0 0 6px; color: #b7c4d9; font-size: 11px; font-weight: 650; }
+    input, select {
+      width: 100%; min-width: 0; border: 1px solid #30425f; border-radius: 10px; padding: 11px 12px;
+      outline: none; background: #0b1424; color: var(--text); font-size: 12px; transition: border-color .15s, box-shadow .15s;
+    }
+    input:focus, select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(110, 168, 255, .13); }
+    input::placeholder { color: #63748e; }
+    .input-row { display: flex; gap: 8px; }
+    .input-row input { flex: 1; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px;
+      border: 1px solid #344965; border-radius: 10px; padding: 8px 12px; color: #dce8fa;
+      background: #1a2a43; font-size: 11px; font-weight: 700; transition: .16s ease; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: #6487ba; background: #223754; transform: translateY(-1px); }
+    .btn.primary { color: white; background: linear-gradient(135deg, #367fe9, #2764c3); border-color: #4789eb; }
+    .btn.primary:hover:not(:disabled) { background: linear-gradient(135deg, #468df4, #3274d7); }
+    .btn.ghost { background: transparent; }
+    .btn.danger { color: #ffb2b8; border-color: rgba(255, 107, 120, .32); background: rgba(112, 35, 48, .22); }
+    .btn.danger:hover:not(:disabled) { background: rgba(155, 45, 60, .35); border-color: rgba(255, 107, 120, .6); }
+    .btn.small { min-height: 30px; padding: 6px 9px; font-size: 10px; border-radius: 8px; }
+    .btn.full { width: 100%; }
+    .key-list { display: grid; gap: 8px; margin-top: 13px; }
+    .key-item { padding: 11px; border: 1px solid #293a54; background: rgba(9, 16, 29, .55); border-radius: 12px; }
+    .key-item-top { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+    .key-label { font-size: 12px; font-weight: 750; overflow-wrap: anywhere; }
+    .key-mask { color: #8496b1; font: 10px ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 5px; overflow-wrap: anywhere; }
+    .key-meta { color: #71839e; font-size: 9px; margin-top: 5px; }
+    .empty-keys { color: var(--muted); font-size: 11px; line-height: 1.7; padding: 12px 2px 3px; }
+    .security-note { color: #90a1bc; font-size: 10px; line-height: 1.65; margin: 13px 0 0; }
+    .security-note strong { color: #c6d6ee; }
+    .content { min-width: 0; }
+    .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+    .section-subtitle { color: var(--muted); font-size: 10px; margin-top: 4px; }
+    .filters { display: flex; gap: 8px; align-items: center; margin-bottom: 13px; }
+    .filters input { flex: 1; }
+    .filters select { width: 155px; }
+    .services-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .service-card { min-width: 0; padding: 15px; box-shadow: 0 12px 32px rgba(0, 0, 0, .19); }
+    .service-top { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+    .service-name-wrap { min-width: 0; }
+    .service-name { margin: 0; font-size: 15px; font-weight: 780; letter-spacing: -.2px; overflow-wrap: anywhere; }
+    .service-account { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; color: #9eb4d4; font-size: 10px; overflow-wrap: anywhere; }
+    .service-account::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #7faeff; flex: 0 0 auto; }
+    .badge { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid #3b4d65; border-radius: 999px; color: #cbd8eb; background: #1a2a40; font-size: 9px; font-weight: 750; }
+    .badge.good { color: #8af0bd; border-color: rgba(53, 201, 138, .25); background: rgba(27, 107, 75, .2); }
+    .badge.warn { color: #ffd78a; border-color: rgba(245, 189, 79, .3); background: rgba(131, 91, 26, .2); }
+    .badge.bad { color: #ffadb5; border-color: rgba(255, 107, 120, .28); background: rgba(129, 39, 52, .22); }
+    .service-id { color: #72849f; margin-top: 8px; font: 9px ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+    .service-details { display: flex; flex-wrap: wrap; gap: 7px 13px; padding: 12px 0 10px; margin-top: 10px; border-top: 1px solid rgba(55, 73, 101, .6); border-bottom: 1px solid rgba(55, 73, 101, .6); }
+    .detail { color: #94a6c0; font-size: 10px; }
+    .detail b { color: #d6e1f0; font-weight: 650; }
+    .service-url { display: block; font-size: 10px; margin-top: 9px; overflow-wrap: anywhere; }
+    .service-url.muted { color: #71829c; }
+    .service-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px; }
+    .service-actions .btn { flex: 1 1 auto; }
+    .account-errors { display: grid; gap: 7px; margin-bottom: 12px; }
+    .account-error { border: 1px solid rgba(255, 107, 120, .28); border-radius: 10px; padding: 9px 11px; background: rgba(115, 37, 48, .17); color: #ffbac0; font-size: 10px; line-height: 1.5; }
+    .empty-state { grid-column: 1 / -1; text-align: center; padding: 52px 18px; border: 1px dashed #344762; border-radius: 15px; background: rgba(14, 23, 39, .55); }
+    .empty-icon { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto 12px; border-radius: 14px; background: #1b2b45; color: #9ec3ff; font-size: 20px; }
+    .empty-state strong { display: block; font-size: 13px; }
+    .empty-state p { max-width: 390px; color: var(--muted); font-size: 11px; line-height: 1.7; margin: 7px auto 0; }
+    .footer-note { color: #667994; font-size: 9px; text-align: center; margin-top: 24px; line-height: 1.6; }
+    dialog { width: min(760px, calc(100% - 26px)); max-width: 760px; max-height: min(82vh, 820px); padding: 0; color: var(--text); border: 1px solid #354967; border-radius: 17px; background: #101a2c; box-shadow: 0 25px 90px rgba(0,0,0,.6); }
+    dialog::backdrop { background: rgba(3, 7, 15, .76); backdrop-filter: blur(5px); }
+    .modal-head { display: flex; align-items: start; justify-content: space-between; gap: 15px; padding: 17px 19px; border-bottom: 1px solid var(--line); }
+    .modal-head h3 { margin: 0; font-size: 15px; }
+    .modal-sub { margin-top: 5px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+    .modal-body { padding: 16px 19px 19px; overflow: auto; max-height: calc(82vh - 75px); }
+    .modal-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-bottom: 12px; }
+    .toggle { display: inline-flex; align-items: center; gap: 7px; color: #bac9df; font-size: 10px; cursor: pointer; }
+    .toggle input { width: 14px; height: 14px; accent-color: #5796f4; }
+    .modal-list { display: grid; gap: 8px; }
+    .modal-row { padding: 11px 12px; border: 1px solid #2d405d; border-radius: 11px; background: #0c1525; }
+    .modal-row-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .modal-row strong { font-size: 11px; overflow-wrap: anywhere; }
+    .modal-row small { color: #8799b4; font-size: 9px; }
+    .modal-row p { margin: 7px 0 0; color: #a9bad2; font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+    .log-line { display: grid; grid-template-columns: 130px 1fr; gap: 10px; padding: 8px 10px; border-bottom: 1px solid rgba(51, 69, 97, .52); font: 10px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .log-time { color: #778ba9; white-space: nowrap; }
+    .log-message { color: #cbd8eb; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .modal-empty { color: var(--muted); padding: 22px 8px; text-align: center; font-size: 11px; }
+    .toast-stack { position: fixed; z-index: 30; right: 18px; bottom: 18px; display: grid; gap: 8px; width: min(370px, calc(100% - 36px)); pointer-events: none; }
+    .toast { padding: 12px 14px; border: 1px solid #3b5272; border-radius: 12px; background: #172640; color: #e4efff; box-shadow: 0 14px 35px rgba(0,0,0,.38); font-size: 11px; line-height: 1.5; animation: toast-in .18s ease-out; }
+    .toast.error { border-color: rgba(255, 107, 120, .5); background: #351d2a; }
+    .toast.success { border-color: rgba(53, 201, 138, .4); background: #142f2d; }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+    .hidden { display: none !important; }
+    @media (max-width: 1050px) {
+      .main-layout { grid-template-columns: 285px minmax(0, 1fr); }
+      .services-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 760px) {
+      .shell { width: min(100% - 22px, 620px); padding-top: 16px; }
+      .topbar { align-items: flex-start; }
+      .top-actions { flex-direction: column; align-items: stretch; }
+      .top-actions .btn { min-height: 32px; }
+      .stats { grid-template-columns: repeat(2, 1fr); gap: 9px; }
+      .stat-card { min-height: 82px; padding: 13px; }
+      .stat-value { font-size: 23px; }
+      .main-layout { grid-template-columns: 1fr; }
+      .sidebar { grid-template-columns: 1fr; }
+      .content { min-width: 0; }
+      .services-grid { grid-template-columns: 1fr; }
+      .filters { flex-wrap: wrap; }
+      .filters input { flex-basis: 100%; }
+      .filters select { flex: 1; width: auto; }
+      .section-heading { align-items: flex-start; flex-direction: column; }
+      .section-heading > .btn { align-self: stretch; }
+    }
+    @media (max-width: 420px) {
+      .brand-mark { width: 39px; height: 39px; }
+      .subtitle { font-size: 10px; }
+      .status-banner { align-items: flex-start; }
+      .service-actions .btn { flex: 1 1 calc(50% - 6px); }
+      .log-line { grid-template-columns: 1fr; gap: 3px; }
+      .modal-head, .modal-body { padding-left: 14px; padding-right: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">R</div>
+        <div>
+          <h1>Render Manager</h1>
+          <div class="subtitle">Multi-account service control panel</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="btn ghost" id="themeToggle" type="button">🌙 ダーク</button>
+        <button class="btn ghost" id="reconnectBtn" type="button">↻ 再接続</button>
+        <button class="btn primary" id="refreshBtn" type="button">すべて再読み込み</button>
+      </div>
+    </header>
+
+    <section class="status-banner" id="statusBanner" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <div class="status-copy">
+        <strong id="statusTitle">サーバーに接続しています…</strong>
+        <span id="statusDetail">起動状態を確認しています。</span>
+      </div>
+    </section>
+
+    <section class="stats" aria-label="サービス概要">
+      <div class="stat-card"><div class="stat-label">登録アカウント</div><div class="stat-value" id="statAccounts">0</div><div class="stat-note">ブラウザに保存中</div></div>
+      <div class="stat-card"><div class="stat-label">サービス総数</div><div class="stat-value" id="statServices">0</div><div class="stat-note">全アカウント合計</div></div>
+      <div class="stat-card"><div class="stat-label">稼働中</div><div class="stat-value" id="statRunning">0</div><div class="stat-note">not_suspended</div></div>
+      <div class="stat-card"><div class="stat-label">一時停止</div><div class="stat-value" id="statSuspended">0</div><div class="stat-note">suspended</div></div>
+    </section>
+
+    <div class="main-layout">
+      <aside class="sidebar">
+        <section class="panel">
+          <div class="panel-heading">
+            <h2>APIキー管理</h2>
+            <small id="keyCountLabel">0 keys</small>
+          </div>
+          <form id="keyForm" class="form-stack">
+            <div>
+              <label class="field-label" for="accountLabel">アカウント表示名</label>
+              <input id="accountLabel" name="label" type="text" maxlength="60" placeholder="例：メインBot用" required autocomplete="off">
+            </div>
+            <div>
+              <label class="field-label" for="apiKeyInput">Render APIキー</label>
+              <input id="apiKeyInput" name="apiKey" type="password" maxlength="4096" placeholder="rnd_..." required autocomplete="new-password" spellcheck="false">
+            </div>
+            <button class="btn primary full" type="submit">＋ APIキーを追加</button>
+          </form>
+          <div class="key-list" id="keyList"></div>
+          <p class="security-note"><strong>保存について：</strong>APIキーはこのブラウザの localStorage にのみ保存します。サーバー側には保存しませんが、同じブラウザ内で動く悪意あるスクリプトからは読み取られる可能性があります。信頼できる端末で使用し、不要になったキーはRender側でも失効させてください。</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading"><h2>このパネルについて</h2></div>
+          <p class="security-note" style="margin:0">各アカウントのキーを使ってRender APIへ接続します。キーごとのサービス取得は並列で実行し、失敗したアカウントがあっても他のアカウントの結果は表示します。</p>
+          <p class="security-note">無料Web Serviceは15分間アクセスがないとスリープします。初回アクセスでは復帰に時間がかかる場合があります。</p>
+        </section>
+      </aside>
+
+      <main class="content">
+        <div class="section-heading">
+          <div>
+            <h2>サービス一覧</h2>
+            <div class="section-subtitle" id="serviceSummary">アカウントを登録するとサービスがここに表示されます。</div>
+          </div>
+          <button class="btn" id="refreshInlineBtn" type="button">↻ 更新</button>
+        </div>
+        <div class="filters">
+          <input id="searchInput" type="search" placeholder="サービス名・ID・アカウント名で検索" aria-label="サービス検索">
+          <select id="statusFilter" aria-label="ステータスで絞り込み">
+            <option value="all">すべての状態</option>
+            <option value="running">稼働中</option>
+            <option value="suspended">一時停止</option>
+            <option value="unknown">状態不明</option>
+          </select>
+          <select id="typeFilter" aria-label="サービス種類で絞り込み">
+            <option value="all">すべての種類</option>
+            <option value="web_service">Web Service</option>
+            <option value="static_site">Static Site</option>
+            <option value="private_service">Private Service</option>
+            <option value="background_worker">Background Worker</option>
+            <option value="cron_job">Cron Job</option>
+          </select>
+        </div>
+        <div class="account-errors" id="accountErrors"></div>
+        <div class="services-grid" id="servicesGrid" aria-live="polite">
+          <div class="empty-state">
+            <div class="empty-icon">⌁</div>
+            <strong>サービスを読み込んでいます</strong>
+            <p>サーバーの起動確認が完了すると、登録済みアカウントからサービス一覧を取得します。</p>
+          </div>
+        </div>
+      </main>
+    </div>
+    <section class="detail-page" id="detailPage" aria-live="polite">
+      <div class="detail-top">
+        <button class="btn" id="backToServices" type="button">◁ メニューに戻る</button>
+        <button class="btn ghost" id="detailThemeToggle" type="button">🌙 ダーク</button>
+        <div><h2 id="detailServiceName">サービス名</h2><div class="detail-sub" id="detailServiceSub"></div></div>
+      </div>
+      <div class="detail-workspace">
+        <aside class="detail-controls">
+          <h3>サービス操作</h3>
+          <div class="detail-actions" id="detailActions"></div>
+          <div class="detail-meta" id="detailMeta"></div>
+        </aside>
+        <section class="detail-logs">
+          <div class="logs-toolbar"><div><h3>実行ログ</h3><small id="logCount">0 件保存</small></div><button class="btn small" id="refreshDetailLogs" type="button">↻ ログを更新</button></div>
+          <div id="logsOutput" aria-live="polite"><div class="modal-empty">ログを取得しています…</div></div>
+        </section>
+      </div>
+    </section>
+    <div class="footer-note">APIキーはブラウザ内に保存されます。管理対象の操作はRender側で実行され、反映まで数十秒かかる場合があります。</div>
+  </div>
+
+  <dialog id="detailDialog" aria-labelledby="dialogTitle">
+    <div class="modal-head">
+      <div>
+        <h3 id="dialogTitle">詳細</h3>
+        <div class="modal-sub" id="dialogSubtitle"></div>
+      </div>
+      <button class="btn small ghost" id="closeDialogBtn" type="button" aria-label="閉じる">✕</button>
+    </div>
+    <div class="modal-body" id="dialogBody"></div>
+  </dialog>
+  <dialog class="confirm-dialog" id="actionConfirm"><div class="confirm-content"><h3 id="confirmTitle">実行確認</h3><p id="confirmMessage">本当に実行しますか？</p><div class="confirm-actions"><button class="btn" id="confirmCancel" type="button">キャンセル</button><button class="btn danger" id="confirmExecute" type="button">実行する</button></div></div></dialog>
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+    'use strict';
+
+    const STORAGE_KEY = 'render_manager_api_keys';
+    const state = {
+      accounts: [],
+      services: [],
+      accountErrors: [],
+      serverOnline: false,
+      refreshing: false,
+      busy: new Set(),
+      activeDialog: null,
+      activeDialogType: null,
+      logPollTimer: null,
+      logsLoading: false,
+      selectedService: null,
+      logEntries: new Map(),
+      pendingAction: null
+    };
+
+    // GitHub Pages から Render のAPIプロキシへ接続する。
+    const API_BASE = 'https://render-pl1c.onrender.com';
+    const PING_TIMEOUT_MS = 15000;
+    const WAKE_RETRY_INTERVAL_MS = 4000;
+    const WAKE_MAX_WAIT_MS = 120000;
+
+    const $ = (selector) => document.querySelector(selector);
+    const statusBanner = $('#statusBanner');
+    const statusTitle = $('#statusTitle');
+    const statusDetail = $('#statusDetail');
+    const servicesGrid = $('#servicesGrid');
+    const keyList = $('#keyList');
+    const accountErrors = $('#accountErrors');
+    const detailDialog = $('#detailDialog');
+
+    const TYPE_LABELS = {
+      web_service: 'Web Service',
+      static_site: 'Static Site',
+      private_service: 'Private Service',
+      background_worker: 'Background Worker',
+      cron_job: 'Cron Job'
+    };
+
+    function setServerStatus(title, detail = '', kind = 'checking') {
+      statusTitle.textContent = title;
+      statusDetail.textContent = detail;
+      statusBanner.classList.toggle('online', kind === 'online');
+      statusBanner.classList.toggle('error', kind === 'error');
+    }
+
+    function showToast(message, kind = 'info', duration = 4300) {
+      const toast = document.createElement('div');
+      toast.className = `toast ${kind}`;
+      toast.textContent = String(message);
+      $('#toastStack').append(toast);
+      window.setTimeout(() => toast.remove(), duration);
+    }
+
+    function readAccounts() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) throw new Error('保存形式が配列ではありません。');
+        return parsed.filter((item) => item && typeof item.id === 'string' && typeof item.label === 'string' && typeof item.apiKey === 'string' && item.apiKey.trim());
+      } catch (error) {
+        showToast(`保存済みAPIキーを読み込めませんでした：${error.message}`, 'error', 6500);
+        return [];
+      }
+    }
+
+    function saveAccounts() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.accounts));
+        return true;
+      } catch (error) {
+        showToast(`ブラウザへの保存に失敗しました：${error.message}`, 'error', 6500);
+        return false;
+      }
+    }
+
+    function makeId() {
+      return (globalThis.crypto && typeof crypto.randomUUID === 'function')
+        ? crypto.randomUUID()
+        : `key-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    function maskApiKey(apiKey) {
+      const value = String(apiKey || '');
+      const prefix = value.startsWith('rnd_') ? 'rnd_' : value.slice(0, Math.min(3, value.length));
+      const suffix = value.length > 4 ? value.slice(-4) : '****';
+      return `${prefix}••••••••${suffix}`;
+    }
+
+    function renderAccounts() {
+      $('#statAccounts').textContent = String(state.accounts.length);
+      $('#keyCountLabel').textContent = `${state.accounts.length} keys`;
+      keyList.replaceChildren();
+
+      if (state.accounts.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-keys';
+        empty.textContent = 'APIキーはまだ登録されていません。上のフォームから追加してください。';
+        keyList.append(empty);
+        return;
+      }
+
+      for (const account of state.accounts) {
+        const item = document.createElement('div');
+        item.className = 'key-item';
+        const top = document.createElement('div');
+        top.className = 'key-item-top';
+        const info = document.createElement('div');
+        info.style.minWidth = '0';
+        const label = document.createElement('div');
+        label.className = 'key-label';
+        label.textContent = account.label;
+        const mask = document.createElement('div');
+        mask.className = 'key-mask';
+        mask.textContent = maskApiKey(account.apiKey);
+        const meta = document.createElement('div');
+        meta.className = 'key-meta';
+        meta.textContent = '保存先：このブラウザのみ';
+        info.append(label, mask, meta);
+        const remove = document.createElement('button');
+        remove.className = 'btn small danger';
+        remove.type = 'button';
+        remove.textContent = '削除';
+        remove.dataset.removeAccount = account.id;
+        top.append(info, remove);
+        item.append(top);
+        keyList.append(item);
+      }
+    }
+
+    function updateStats() {
+      const total = state.services.length;
+      const running = state.services.filter((service) => service.suspended === 'not_suspended').length;
+      const suspended = state.services.filter((service) => service.suspended === 'suspended').length;
+      $('#statServices').textContent = String(total);
+      $('#statRunning').textContent = String(running);
+      $('#statSuspended').textContent = String(suspended);
+    }
+
+    function safeExternalUrl(value) {
+      if (typeof value !== 'string' || !value.trim()) return null;
+      try {
+        const parsed = new URL(value);
+        return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function getStatus(service) {
+      if (service.suspended === 'suspended') return { label: '一時停止中', className: 'warn', filter: 'suspended' };
+      if (service.suspended === 'not_suspended') return { label: '稼働中', className: 'good', filter: 'running' };
+      return { label: '状態不明', className: '', filter: 'unknown' };
+    }
+
+    function matchesFilters(service) {
+      const query = $('#searchInput').value.trim().toLowerCase();
+      const status = $('#statusFilter').value;
+      const type = $('#typeFilter').value;
+      const statusInfo = getStatus(service);
+      const haystack = [service.name, service.id, service.accountLabel, service.type].filter(Boolean).join(' ').toLowerCase();
+      return (!query || haystack.includes(query)) && (status === 'all' || statusInfo.filter === status) && (type === 'all' || service.type === type);
+    }
+
+    function makeDetail(label, value) {
+      const span = document.createElement('span');
+      span.className = 'detail';
+      const strong = document.createElement('b');
+      strong.textContent = value || '—';
+      span.append(document.createTextNode(`${label} `), strong);
+      return span;
+    }
+
+    function createActionButton(label, action, service, extraClass = '') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `btn small ${extraClass}`.trim();
+      button.textContent = label;
+      button.dataset.action = action;
+      button.dataset.serviceKey = service._key;
+      const unsupportedCron = service.type === 'cron_job' && ['restart', 'deploy'].includes(action);
+      const serviceBusy = Array.from(state.busy).some((key) => key.startsWith(`${service._key}:`));
+      button.disabled = unsupportedCron || serviceBusy;
+      if (unsupportedCron) button.title = 'Cron Jobではこの操作はサポートされていません';
+      if (state.busy.has(`${service._key}:${action}`)) button.textContent = '処理中…';
+      return button;
+    }
+
+    function renderServices() {
+      updateStats();
+      const visible = state.services.filter(matchesFilters);
+      $('#serviceSummary').textContent = `${visible.length} / ${state.services.length} サービス`;
+      servicesGrid.replaceChildren();
+      if (visible.length === 0) {
+        const empty = document.createElement('div'); empty.className='empty-state';
+        const heading=document.createElement('strong'); const paragraph=document.createElement('p');
+        heading.textContent = state.accounts.length===0 ? 'APIキーを登録してください' : (state.refreshing?'サービスを取得しています':'サービスが見つかりません');
+        paragraph.textContent = state.accounts.length===0 ? '左側のAPIキー管理からRender APIキーを追加してください。' : '検索・絞り込み条件を確認してください。';
+        empty.append(heading,paragraph); servicesGrid.append(empty); return;
+      }
+      for (const service of visible) {
+        const card=document.createElement('button'); card.type='button'; card.className='service-card service-list-item';
+        card.dataset.openService=service._key; card.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:15px;text-align:left;width:100%;cursor:pointer;min-height:72px';
+        const left=document.createElement('span'); left.style.cssText='display:flex;align-items:center;gap:12px;min-width:0';
+        const marker=document.createElement('span'); marker.textContent='▣'; marker.style.cssText='font-size:20px;color:var(--blue);flex:0 0 auto';
+        const nameWrap=document.createElement('span'); nameWrap.style.cssText='display:grid;gap:5px;min-width:0';
+        const name=document.createElement('strong'); name.className='service-name'; name.textContent=service.name||'(名前なし)';
+        nameWrap.append(name); left.append(marker,nameWrap);
+        const arrow=document.createElement('span'); arrow.textContent='›'; arrow.style.cssText='font-size:23px;color:var(--muted);margin-left:8px';
+        const right=document.createElement('span'); right.style.cssText='display:flex;align-items:center;flex:0 0 auto'; right.append(arrow);
+        card.append(left,right); servicesGrid.append(card);
+      }
+    }
+
+    function openServicePage(service) {
+      stopLogPolling();
+      state.selectedService=service; state.activeDialog=service; state.activeDialogType='logs';
+      if(!state.logEntries.has(service._key)) state.logEntries.set(service._key,new Map());
+      document.body.classList.add('detail-open');
+      $('#detailServiceName').textContent=service.name||'(名前なし)';
+      $('#detailServiceSub').textContent=`${service.accountLabel} · ${TYPE_LABELS[service.type]||service.type||'サービス'} · ${service.id}`;
+      const actions=$('#detailActions'); actions.replaceChildren();
+      const choices=[['↻ 再起動','restart'],['▶ デプロイ','deploy'],[service.suspended==='suspended'?'▶ 再開':'Ⅱ 一時停止',service.suspended==='suspended'?'resume':'suspend']];
+      for(const [label,action] of choices){ const b=createActionButton(label,action,service); b.classList.add(action==='suspend'?'danger':''); actions.append(b); }
+      const meta=$('#detailMeta'); meta.replaceChildren();
+      for(const [label,value] of [['状態',getStatus(service).label],['種類',TYPE_LABELS[service.type]||service.type||'不明'],['リージョン',service.region||'—'],['プラン',service.plan||'—'],['サービスID',service.id],['公開URL',service.url||'公開URLなし']]){
+        const row=document.createElement('div'); const strong=document.createElement('strong'); strong.textContent=label+'：'; row.append(strong,document.createTextNode(String(value))); meta.append(row);
+      }
+      $('#logsOutput').replaceChildren(); $('#logsOutput').textContent='ログを取得しています…';
+      loadLogs(false); startLogPolling();
+    }
+    function closeServicePage(){ stopLogPolling(); state.selectedService=null; state.activeDialog=null; state.activeDialogType=null; document.body.classList.remove('detail-open'); }
+
+    function askActionConfirmation(service,action){
+      const names={restart:'再起動',deploy:'デプロイ',suspend:'一時停止',resume:'再開'};
+      return new Promise(resolve=>{
+        const dialog=$('#actionConfirm'); $('#confirmTitle').textContent=`${names[action]}の確認`;
+        $('#confirmMessage').textContent=`「${service.name}」を${names[action]}します。本当に実行しますか？`;
+        state.pendingAction=()=>{ state.pendingAction=null; dialog.close(); resolve(true); };
+        const cancel=()=>{ state.pendingAction=null; dialog.close(); resolve(false); };
+        const yes=$('#confirmExecute'), no=$('#confirmCancel');
+        const cleanup=()=>{yes.removeEventListener('click',accept);no.removeEventListener('click',reject);};
+        const accept=()=>{cleanup(); state.pendingAction();}; const reject=()=>{cleanup();cancel();};
+        yes.addEventListener('click',accept); no.addEventListener('click',reject);
+        dialog.addEventListener('cancel',function onCancel(){cleanup();cancel();},{once:true});
+        dialog.showModal();
+      });
+    }
+
+    async function pingOnce(timeoutMs = PING_TIMEOUT_MS) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(`${API_BASE}/api/ping`, {
+          method: 'GET', cache: 'no-store', signal: controller.signal
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (!data || data.status !== 'ok') throw new Error('ヘルスチェック応答が不正です。');
+        return data;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+
+    // Renderがスリープしていた場合、起動完了まで定期的にpingする。
+    async function wakeRenderServer() {
+      const startedAt = Date.now();
+      let attempt = 0;
+      while (Date.now() - startedAt < WAKE_MAX_WAIT_MS) {
+        attempt += 1;
+        const elapsed = Math.round((Date.now() - startedAt) / 1000);
+        setServerStatus(
+          'Renderサーバーを起動中です…',
+          `スリープからの復帰を待っています（${elapsed}秒経過・${attempt}回目）。画面を閉じずにお待ちください。`,
+          'checking'
+        );
+        try {
+          await pingOnce();
+          state.serverOnline = true;
+          setServerStatus('サーバー稼働中（オンライン）', 'Renderの復帰を確認しました。', 'online');
+          return true;
+        } catch (error) {
+          state.serverOnline = false;
+          await new Promise(resolve => window.setTimeout(resolve, WAKE_RETRY_INTERVAL_MS));
+        }
+      }
+      throw new Error('Renderの起動を120秒以内に確認できませんでした。時間をおいて「再接続」を押してください。');
+    }
+
+    async function proxyRequest(account, endpoint, method = 'GET', body) {
+      const payload = { apiKey: account.apiKey, endpoint, method };
+      if (body !== undefined) payload.body = body;
+
+      const send = () => fetch(`${API_BASE}/api/proxy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(payload),
+        cache: 'no-store'
+      });
+
+      let response;
+      try {
+        response = await send();
+      } catch (error) {
+        // 読み取り(GET)だけは安全に再試行できる。操作系は二重実行防止のため再送しない。
+        state.serverOnline = false;
+        if (method.toUpperCase() !== 'GET') throw new Error('Renderとの通信に失敗しました。再接続後、操作結果を確認してから再実行してください。');
+        await wakeRenderServer();
+        response = await send();
+      }
+
+      if ([502, 503, 504].includes(response.status) && method.toUpperCase() === 'GET') {
+        state.serverOnline = false;
+        await wakeRenderServer();
+        response = await send();
+      }
+
+      const raw = await response.text();
+      let data = raw;
+      try { data = raw ? JSON.parse(raw) : null; } catch { /* Render API may return plain text. */ }
+
+      if (!response.ok) {
+        const message = (data && typeof data === 'object' && (data.message || data.error || data.detail))
+          ? (data.message || data.error || data.detail)
+          : (typeof data === 'string' && data ? data : `HTTP ${response.status}`);
+        throw new Error(`${response.status} ${message}`);
+      }
+      state.serverOnline = true;
+      return data;
+    }
+
+    function unwrapCollection(data, resourceName) {
+      if (Array.isArray(data)) return data;
+      if (data && Array.isArray(data.items)) return data.items;
+      if (data && Array.isArray(data.data)) return data.data;
+      if (data && Array.isArray(data[resourceName])) return data[resourceName];
+      return [];
+    }
+
+    async function getAllServices(account) {
+      const all = [];
+      let cursor = null;
+      let page = 0;
+      const seenCursors = new Set();
+
+      // Renderの一覧APIは1ページ最大100件。最後の行のcursorで次ページへ進む。
+      while (page < 100) {
+        const params = new URLSearchParams({ limit: '100', includePreviews: 'true' });
+        if (cursor) params.set('cursor', cursor);
+        const data = await proxyRequest(account, `/v1/services?${params.toString()}`);
+        const rows = unwrapCollection(data, 'services');
+        if (rows.length === 0) break;
+
+        for (const row of rows) {
+          const service = row && row.service ? row.service : row;
+          if (service && typeof service === 'object' && service.id) {
+            all.push({
+              ...service,
+              accountId: account.id,
+              accountLabel: account.label,
+              _key: `${account.id}::${service.id}`
+            });
+          }
+        }
+
+        const lastRow = rows[rows.length - 1];
+        const nextCursor = (lastRow && lastRow.cursor) || (data && data.cursor) || null;
+        if (!nextCursor || rows.length < 100 || seenCursors.has(nextCursor)) break;
+        seenCursors.add(nextCursor);
+        cursor = nextCursor;
+        page += 1;
+      }
+      return all;
+    }
+
+    async function loadAllAccounts() {
+      if (state.refreshing) return;
+      if (!state.serverOnline) {
+        await connectAndLoad();
+        return;
+      }
+      if (state.accounts.length === 0) {
+        state.services = [];
+        state.accountErrors = [];
+        renderAccountErrors();
+        renderServices();
+        return;
+      }
+
+      state.refreshing = true;
+      $('#refreshBtn').disabled = true;
+      $('#refreshInlineBtn').disabled = true;
+      $('#reconnectBtn').disabled = true;
+      setServerStatus('サーバー稼働中（オンライン）', '登録済みアカウントのサービスを取得しています…', 'online');
+      renderServices();
+
+      const results = await Promise.allSettled(state.accounts.map(async (account) => ({
+        account,
+        services: await getAllServices(account)
+      })));
+
+      const merged = [];
+      const errors = [];
+      for (let index = 0; index < results.length; index += 1) {
+        const result = results[index];
+        const account = state.accounts[index];
+        if (result.status === 'fulfilled') merged.push(...result.value.services);
+        else errors.push({ label: account.label, message: result.reason?.message || '不明なエラー' });
+      }
+
+      state.services = merged;
+      state.accountErrors = errors;
+      state.refreshing = false;
+      $('#refreshBtn').disabled = false;
+      $('#refreshInlineBtn').disabled = false;
+      $('#reconnectBtn').disabled = false;
+      renderAccountErrors();
+      renderServices();
+      setServerStatus('サーバー稼働中（オンライン）', `${state.accounts.length}アカウントを確認：${merged.length}サービス取得${errors.length ? `、${errors.length}アカウントでエラー` : ''}`, 'online');
+      if (errors.length) showToast(`${errors.length}アカウントでサービス取得に失敗しました。詳細を一覧上部で確認してください。`, 'error', 6500);
+      else showToast(`${merged.length}件のサービスを読み込みました。`, 'success');
+    }
+
+    function renderAccountErrors() {
+      accountErrors.replaceChildren();
+      for (const item of state.accountErrors) {
+        const message = document.createElement('div');
+        message.className = 'account-error';
+        message.textContent = `${item.label}：${item.message}`;
+        accountErrors.append(message);
+      }
+    }
+
+    async function connectAndLoad() {
+      setServerStatus('サーバーに接続しています…', 'Renderの起動状態を確認しています。', 'checking');
+      $('#reconnectBtn').disabled = true;
+      const delayTimer = window.setTimeout(() => {
+        setServerStatus('Renderサーバーを起動中です…', '無料プランのスリープから復帰しています。初回は最大約2分かかる場合があります。', 'checking');
+      }, 1800);
+
+      try {
+        await wakeRenderServer();
+        setServerStatus('サーバー稼働中（オンライン）', '接続に成功しました。Render APIを確認します。', 'online');
+        await loadAllAccounts();
+      } catch (error) {
+        state.serverOnline = false;
+        setServerStatus('サーバーに接続できませんでした', error.message || '接続に失敗しました。', 'error');
+        showToast('Renderサーバーへの接続に失敗しました。', 'error');
+      } finally {
+        window.clearTimeout(delayTimer);
+        $('#reconnectBtn').disabled = false;
+      }
+    }
+
+    async function performServiceAction(service, action) {
+      const account = state.accounts.find((item) => item.id === service.accountId);
+      if (!account) return showToast('対象アカウントが見つかりません。', 'error');
+      const actionKey = `${service._key}:${action}`;
+      if (state.busy.has(actionKey)) return;
+
+      const prompts = {
+        restart: `「${service.name}」を再起動しますか？`,
+        deploy: `「${service.name}」の最新コミットをデプロイしますか？`,
+        suspend: `「${service.name}」を一時停止しますか？`,
+        resume: `「${service.name}」を再開しますか？`
+      };
+      if (prompts[action] && !(await askActionConfirmation(service, action))) return;
+
+      const paths = {
+        restart: `/v1/services/${encodeURIComponent(service.id)}/restart`,
+        deploy: `/v1/services/${encodeURIComponent(service.id)}/deploys`,
+        suspend: `/v1/services/${encodeURIComponent(service.id)}/suspend`,
+        resume: `/v1/services/${encodeURIComponent(service.id)}/resume`
+      };
+      state.busy.add(actionKey);
+      renderServices();
+      try {
+        const result = await proxyRequest(account, paths[action], 'POST');
+        const messages = {
+          restart: '再起動リクエストを送信しました。',
+          deploy: '最新コミットのデプロイを開始しました。',
+          suspend: '一時停止リクエストを送信しました。',
+          resume: '再開リクエストを送信しました。'
+        };
+        showToast(messages[action] || '操作が完了しました。', 'success');
+        if (result && typeof result === 'object' && result.message) {
+          // API応答を補足表示。HTMLとして挿入しない。
+          showToast(result.message, 'info', 3000);
+        }
+        window.setTimeout(() => loadAllAccounts(), 1200);
+      } catch (error) {
+        showToast(`${service.name}：${error.message}`, 'error', 7000);
+      } finally {
+        state.busy.delete(actionKey);
+        renderServices();
+      }
+    }
+
+    function openDialog(service, type) {
+      stopLogPolling();
+      state.activeDialog = service;
+      state.activeDialogType = type;
+      $('#dialogTitle').textContent = type === 'logs' ? 'ログ' : 'デプロイ履歴';
+      $('#dialogSubtitle').textContent = `${service.accountLabel} / ${service.name} / ${service.id}`;
+      const body = $('#dialogBody');
+      body.replaceChildren();
+      if (type === 'logs') {
+        const toolbar = document.createElement('div');
+        toolbar.className = 'modal-toolbar';
+        const refresh = document.createElement('button');
+        refresh.className = 'btn small';
+        refresh.type = 'button';
+        refresh.textContent = '↻ ログを更新';
+        refresh.addEventListener('click', () => loadLogs(false));
+        const label = document.createElement('label');
+        label.className = 'toggle';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.id = 'logPollingToggle';
+        checkbox.checked = false;
+        checkbox.addEventListener('change', () => checkbox.checked ? startLogPolling() : stopLogPolling());
+        label.append(checkbox, document.createTextNode('5秒ごとに自動更新'));
+        const note = document.createElement('span');
+        note.style.cssText = 'color:#71839e;font-size:9px';
+        note.textContent = '初期設定：OFF';
+        toolbar.append(refresh, label, note);
+        const output = document.createElement('div');
+        output.id = 'logsOutput';
+        output.className = 'modal-list';
+        output.innerHTML = '<div class="modal-empty">ログを取得しています…</div>';
+        body.append(toolbar, output);
+        loadLogs(false);
+      } else {
+        const refresh = document.createElement('button');
+        refresh.className = 'btn small';
+        refresh.type = 'button';
+        refresh.textContent = '↻ 履歴を更新';
+        refresh.addEventListener('click', () => loadDeploys(false));
+        const output = document.createElement('div');
+        output.id = 'deploysOutput';
+        output.className = 'modal-list';
+        output.innerHTML = '<div class="modal-empty">デプロイ履歴を取得しています…</div>';
+        body.append(refresh, output);
+        loadDeploys(false);
+      }
+      if (typeof detailDialog.showModal === 'function') detailDialog.showModal();
+      else detailDialog.setAttribute('open', '');
+    }
+
+    function closeDialog() {
+      stopLogPolling();
+      state.activeDialog = null;
+      state.activeDialogType = null;
+      if (typeof detailDialog.close === 'function' && detailDialog.open) detailDialog.close();
+      else detailDialog.removeAttribute('open');
+    }
+
+    function stopLogPolling() {
+      if (state.logPollTimer) window.clearInterval(state.logPollTimer);
+      state.logPollTimer = null;
+      const toggle = $('#logPollingToggle');
+      if (toggle) toggle.checked = false;
+    }
+
+    function startLogPolling() {
+      if (state.logPollTimer) window.clearInterval(state.logPollTimer);
+      state.logPollTimer = null;
+      if (!state.selectedService) return;
+      state.logPollTimer = window.setInterval(() => {
+        if (state.selectedService) loadLogs(true);
+      }, 5000);
+      showToast('ログの自動更新を開始しました（5秒間隔）。', 'info', 2800);
+    }
+
+    async function loadDeploys(silent) {
+      const service = state.activeDialog;
+      const output = $('#deploysOutput');
+      if (!service || !output) return;
+      const account = state.accounts.find((item) => item.id === service.accountId);
+      if (!account) return;
+      if (!silent) output.innerHTML = '<div class="modal-empty">デプロイ履歴を取得しています…</div>';
+      try {
+        const data = await proxyRequest(account, `/v1/services/${encodeURIComponent(service.id)}/deploys?limit=5`);
+        const rows = unwrapCollection(data, 'deploys').map((row) => row && row.deploy ? row.deploy : row).filter(Boolean);
+        output.replaceChildren();
+        if (rows.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'modal-empty';
+          empty.textContent = 'デプロイ履歴はありません。';
+          output.append(empty);
+          return;
+        }
+        for (const deploy of rows) {
+          const row = document.createElement('div');
+          row.className = 'modal-row';
+          const top = document.createElement('div');
+          top.className = 'modal-row-top';
+          const status = document.createElement('strong');
+          status.textContent = deploy.status || deploy.deploymentStatus || '状態不明';
+          const time = document.createElement('small');
+          const dateValue = deploy.createdAt || deploy.updatedAt || deploy.finishedAt;
+          time.textContent = dateValue ? new Date(dateValue).toLocaleString('ja-JP') : '日時不明';
+          top.append(status, time);
+          const description = document.createElement('p');
+          const parts = [];
+          if (deploy.id) parts.push(`ID: ${deploy.id}`);
+          if (deploy.commit?.id) parts.push(`Commit: ${deploy.commit.id}`);
+          if (deploy.commit?.message) parts.push(deploy.commit.message);
+          if (deploy.trigger) parts.push(`Trigger: ${deploy.trigger}`);
+          description.textContent = parts.join(' / ') || '追加情報なし';
+          row.append(top, description);
+          output.append(row);
+        }
+      } catch (error) {
+        output.replaceChildren();
+        const empty = document.createElement('div');
+        empty.className = 'modal-empty';
+        empty.textContent = `履歴を取得できませんでした：${error.message}`;
+        output.append(empty);
+      }
+    }
+
+    async function loadLogs(silent) {
+      const service=state.selectedService||state.activeDialog; const output=$('#logsOutput');
+      if(!service||!output||state.logsLoading)return;
+      const account=state.accounts.find(item=>item.id===service.accountId); if(!account)return;
+      if(!service.ownerId){ if(!silent) output.textContent='このサービスのownerIdを取得できないため、ログを要求できません。'; return; }
+      state.logsLoading=true;
+      try{
+        const end=new Date(); const start=new Date(end.getTime()-60*60*1000);
+        const params=new URLSearchParams({ownerId:service.ownerId,resource:service.id,startTime:start.toISOString(),endTime:end.toISOString(),direction:'backward',limit:'100',type:'app'});
+        const data=await proxyRequest(account,`/v1/logs?${params.toString()}`);
+        const logs=data&&Array.isArray(data.logs)?data.logs:[];
+        if(!state.logEntries.has(service._key)) state.logEntries.set(service._key,new Map());
+        const serviceLogMap=state.logEntries.get(service._key);
+        for(const log of logs){
+          const timestamp=log.timestamp||''; const message=log.message||JSON.stringify(log); const key=`${timestamp}|${message}`;
+          if(!serviceLogMap.has(key)) serviceLogMap.set(key,{timestamp,message});
+        }
+        const entries=Array.from(serviceLogMap.values()).sort((a,b)=>new Date(a.timestamp||0)-new Date(b.timestamp||0));
+        const nearBottom=output.scrollHeight-output.scrollTop-output.clientHeight<60;
+        output.replaceChildren();
+        if(entries.length===0){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent='ログはまだありません。自動更新中です。';output.append(empty);}
+        for(const entry of entries){const line=document.createElement('div');line.className='log-line';const time=document.createElement('span');time.className='log-time';time.textContent=entry.timestamp?new Date(entry.timestamp).toLocaleString('ja-JP'):'時刻不明';const msg=document.createElement('span');msg.className='log-message';msg.textContent=entry.message;line.append(time,msg);output.append(line);}
+        $('#logCount').textContent=`${entries.length.toLocaleString()} 件保存（このページを開いている間）`;
+        if(nearBottom) output.scrollTop=output.scrollHeight;
+      }catch(error){
+        if(!silent){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent=`ログを取得できませんでした：${error.message}`;output.append(empty);}
+        if(silent) showToast(`ログ自動更新：${error.message}`,'error',5000);
+      }finally{state.logsLoading=false;}
+    }
+
+    $('#keyForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const label = $('#accountLabel').value.trim();
+      const apiKey = $('#apiKeyInput').value.trim();
+      if (!label || !apiKey) return;
+      if (state.accounts.some((item) => item.apiKey === apiKey)) {
+        showToast('このAPIキーはすでに登録されています。', 'error');
+        return;
+      }
+      state.accounts.push({ id: makeId(), label, apiKey });
+      if (!saveAccounts()) {
+        state.accounts.pop();
+        return;
+      }
+      $('#keyForm').reset();
+      renderAccounts();
+      showToast(`「${label}」を追加しました。`, 'success');
+      if (state.serverOnline) await loadAllAccounts();
     });
 
+    keyList.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-remove-account]');
+      if (!button) return;
+      const account = state.accounts.find((item) => item.id === button.dataset.removeAccount);
+      if (!account) return;
+      if (!window.confirm(`「${account.label}」のAPIキーをこのブラウザから削除しますか？\nRender側のAPIキー自体は失効しません。`)) return;
+      state.accounts = state.accounts.filter((item) => item.id !== account.id);
+      saveAccounts();
+      state.services = state.services.filter((service) => service.accountId !== account.id);
+      state.accountErrors = state.accountErrors.filter((item) => item.label !== account.label);
+      renderAccounts();
+      renderAccountErrors();
+      renderServices();
+      showToast('APIキーをブラウザから削除しました。Render側のキーは必要に応じて失効してください。', 'success', 6000);
+    });
+
+    servicesGrid.addEventListener('click',(event)=>{const card=event.target.closest('[data-open-service]');if(!card)return;const service=state.services.find(item=>item._key===card.dataset.openService);if(service)openServicePage(service);});
+    $('#detailActions').addEventListener('click',(event)=>{const button=event.target.closest('[data-action]');if(!button||button.disabled)return;const service=state.selectedService;if(service)performServiceAction(service,button.dataset.action);});
+    $('#backToServices').addEventListener('click',closeServicePage);
+    $('#refreshDetailLogs').addEventListener('click',()=>loadLogs(false));
+
+    const savedTheme=localStorage.getItem('render_manager_theme')||'light'; document.body.dataset.theme=savedTheme;
+    function updateThemeButton(){ const label=document.body.dataset.theme==='dark'?'☀️ ライト':'🌙 ダーク'; $('#themeToggle').textContent=label; $('#detailThemeToggle').textContent=label; }
+    updateThemeButton();
+    $('#detailThemeToggle').addEventListener('click',()=>$('#themeToggle').click());
+    $('#themeToggle').addEventListener('click',()=>{document.body.dataset.theme=document.body.dataset.theme==='dark'?'light':'dark';localStorage.setItem('render_manager_theme',document.body.dataset.theme);updateThemeButton();});
     $('#refreshBtn').addEventListener('click', () => loadAllAccounts());
     $('#refreshInlineBtn').addEventListener('click', () => loadAllAccounts());
     $('#reconnectBtn').addEventListener('click', () => connectAndLoad());
