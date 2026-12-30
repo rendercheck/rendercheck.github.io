@@ -267,7 +267,12 @@
     .detail-top h2 { margin:0; font-size:clamp(19px,2.5vw,27px); letter-spacing:-.5px; overflow-wrap:anywhere; }
     .detail-sub { color:var(--muted); margin-top:5px; font-size:12px; overflow-wrap:anywhere; }
     .detail-workspace { display:grid; grid-template-columns:minmax(240px,310px) minmax(0,1fr); gap:18px; padding-top:18px; min-height:calc(100vh - 150px); }
-    .detail-controls,.detail-logs { min-width:0; border:1px solid var(--line); border-radius:16px; background:var(--surface-2); padding:17px; }
+    .detail-controls,.detail-logs { display:block; visibility:visible; min-width:0; border:1px solid var(--line); border-radius:16px; background:var(--surface-2); padding:17px; }
+    .detail-controls { align-self:start; min-height:220px; }
+    .detail-actions { display:grid !important; visibility:visible; }
+    .log-toolbar-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    #logPollingToggle[aria-pressed="true"] { color:#126b43; background:#e9f8ef; border-color:#a9dfbf; }
+    body[data-theme="dark"] #logPollingToggle[aria-pressed="true"] { color:#9ce7bd; background:#173b2d; border-color:#286849; }
     .detail-controls h3,.logs-toolbar h3 { margin:0; font-size:15px; }
     .detail-actions { display:grid; gap:9px; margin:15px 0 20px; }
     .detail-actions .btn { width:100%; min-height:44px; justify-content:flex-start; padding:11px 14px; font-size:13px; }
@@ -288,7 +293,7 @@
     @media(max-width:760px) {
       .detail-page { padding:13px; min-height:calc(100vh - 20px); }
       .detail-top { grid-template-columns:1fr auto; gap:10px; }
-      .detail-top > div:nth-child(3) { grid-column:1/-1; grid-row:2; }
+      .detail-top > div:nth-child(2) { grid-column:1/-1; grid-row:2; }
       .detail-workspace { grid-template-columns:1fr; min-height:0; }
       .detail-controls { order:1; }
       .detail-logs { order:2; min-height:55vh; }
@@ -403,8 +408,8 @@
     <section class="detail-page" id="detailPage" aria-live="polite">
       <div class="detail-top">
         <button class="btn" id="backToServices" type="button">◁ メニューに戻る</button>
-        <button class="btn ghost" id="detailThemeToggle" type="button">🌙 ダーク</button>
         <div><h2 id="detailServiceName">サービス名</h2><div class="detail-sub" id="detailServiceSub"></div></div>
+        <button class="btn ghost" id="detailThemeToggle" type="button">🌙 ダーク</button>
       </div>
       <div class="detail-workspace">
         <aside class="detail-controls">
@@ -413,7 +418,7 @@
           <div class="detail-meta" id="detailMeta"></div>
         </aside>
         <section class="detail-logs">
-          <div class="logs-toolbar"><div><h3>実行ログ</h3><small id="logCount">0 件保存</small></div><button class="btn small" id="refreshDetailLogs" type="button">↻ ログを更新</button></div>
+          <div class="logs-toolbar"><div><h3>実行ログ</h3><small id="logCount">0 件保存</small></div><div class="log-toolbar-actions"><button class="btn small" id="logPollingToggle" type="button" aria-pressed="true">自動更新：ON</button><button class="btn small" id="refreshDetailLogs" type="button">↻ 今すぐ更新</button></div></div>
           <div id="logsOutput" aria-live="polite"><div class="modal-empty">ログを取得しています…</div></div>
         </section>
       </div>
@@ -448,6 +453,7 @@
       activeDialog: null,
       activeDialogType: null,
       logPollTimer: null,
+      logPollingEnabled: true,
       logsLoading: false,
       selectedService: null,
       logEntries: new Map(),
@@ -662,15 +668,29 @@
       $('#detailServiceSub').textContent=`${service.accountLabel} · ${TYPE_LABELS[service.type]||service.type||'サービス'} · ${service.id}`;
       const actions=$('#detailActions'); actions.replaceChildren();
       const choices=[['↻ 再起動','restart'],['▶ デプロイ','deploy'],[service.suspended==='suspended'?'▶ 再開':'Ⅱ 一時停止',service.suspended==='suspended'?'resume':'suspend']];
-      for(const [label,action] of choices){ const b=createActionButton(label,action,service); b.classList.add(action==='suspend'?'danger':''); actions.append(b); }
+      for(const [label,action] of choices){
+        const b=createActionButton(label,action,service);
+        if(action==='suspend') b.classList.add('danger');
+        actions.append(b);
+      }
       const meta=$('#detailMeta'); meta.replaceChildren();
       for(const [label,value] of [['状態',getStatus(service).label],['種類',TYPE_LABELS[service.type]||service.type||'不明'],['リージョン',service.region||'—'],['プラン',service.plan||'—'],['サービスID',service.id],['公開URL',service.url||'公開URLなし']]){
         const row=document.createElement('div'); const strong=document.createElement('strong'); strong.textContent=label+'：'; row.append(strong,document.createTextNode(String(value))); meta.append(row);
       }
       $('#logsOutput').replaceChildren(); $('#logsOutput').textContent='ログを取得しています…';
-      loadLogs(false); startLogPolling();
+      updateLogPollingButton();
+      loadLogs(false, true);
+      if(state.logPollingEnabled) startLogPolling();
     }
     function closeServicePage(){ stopLogPolling(); state.selectedService=null; state.activeDialog=null; state.activeDialogType=null; document.body.classList.remove('detail-open'); }
+
+    function updateLogPollingButton(){
+      const button=$('#logPollingToggle');
+      if(!button) return;
+      button.textContent=`自動更新：${state.logPollingEnabled?'ON':'OFF'}`;
+      button.setAttribute('aria-pressed',String(state.logPollingEnabled));
+      button.title=state.logPollingEnabled?'10秒間隔でログを取得します':'自動取得を停止しています。手動更新は利用できます。';
+    }
 
     function askActionConfirmation(service,action){
       const names={restart:'再起動',deploy:'デプロイ',suspend:'一時停止',resume:'再開'};
@@ -958,7 +978,7 @@
         label.className = 'toggle';
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
-        checkbox.id = 'logPollingToggle';
+        checkbox.id = 'modalLogPollingToggle';
         checkbox.checked = false;
         checkbox.addEventListener('change', () => checkbox.checked ? startLogPolling() : stopLogPolling());
         label.append(checkbox, document.createTextNode('5秒ごとに自動更新'));
@@ -1000,18 +1020,27 @@
     function stopLogPolling() {
       if (state.logPollTimer) window.clearInterval(state.logPollTimer);
       state.logPollTimer = null;
-      const toggle = $('#logPollingToggle');
-      if (toggle) toggle.checked = false;
     }
 
     function startLogPolling() {
-      if (state.logPollTimer) window.clearInterval(state.logPollTimer);
-      state.logPollTimer = null;
-      if (!state.selectedService) return;
+      stopLogPolling();
+      if (!state.selectedService || !state.logPollingEnabled) return;
       state.logPollTimer = window.setInterval(() => {
-        if (state.selectedService) loadLogs(true);
-      }, 5000);
-      showToast('ログの自動更新を開始しました（5秒間隔）。', 'info', 2800);
+        if (state.selectedService && state.logPollingEnabled) loadLogs(true, false);
+      }, 10000);
+    }
+
+    function setLogPolling(enabled){
+      state.logPollingEnabled=Boolean(enabled);
+      updateLogPollingButton();
+      if(state.logPollingEnabled) {
+        startLogPolling();
+        if(state.selectedService) loadLogs(true, false);
+        showToast('ログの自動更新をONにしました（10秒間隔）。','success',2600);
+      } else {
+        stopLogPolling();
+        showToast('ログの自動更新をOFFにしました。手動更新は引き続き使えます。','info',3000);
+      }
     }
 
     async function loadDeploys(silent) {
@@ -1062,33 +1091,43 @@
       }
     }
 
-    async function loadLogs(silent) {
+    async function loadLogs(silent, initialLoad = false) {
       const service=state.selectedService||state.activeDialog; const output=$('#logsOutput');
       if(!service||!output||state.logsLoading)return;
       const account=state.accounts.find(item=>item.id===service.accountId); if(!account)return;
       if(!service.ownerId){ if(!silent) output.textContent='このサービスのownerIdを取得できないため、ログを要求できません。'; return; }
       state.logsLoading=true;
       try{
-        const end=new Date(); const start=new Date(end.getTime()-60*60*1000); // 直近1時間を重複取得し、Mapで重複排除してセッション中のログを保持
-        const params=new URLSearchParams({ownerId:service.ownerId,resource:service.id,startTime:start.toISOString(),endTime:end.toISOString(),direction:'backward',limit:'100',type:'app'});
-        const data=await proxyRequest(account,`/v1/logs?${params.toString()}`);
-        const logs=data&&Array.isArray(data.logs)?data.logs:[];
-        if(!state.logEntries.has(service._key)) state.logEntries.set(service._key,new Map());
-        const serviceLogMap=state.logEntries.get(service._key);
-        for(const log of logs){
-          const timestamp=log.timestamp||''; const message=log.message||JSON.stringify(log); const key=`${timestamp}|${message}`;
-          if(!serviceLogMap.has(key)) serviceLogMap.set(key,{timestamp,message});
+        // 初回は直近24時間、更新時は直近10分を再取得して重複を除外する。
+        const end=new Date();
+        let start=new Date(end.getTime()-(initialLoad?24*60*60*1000:10*60*1000));
+        let pageCount=0, hasMore=true;
+        if(!initialLoad && state.logEntries.get(service._key)?.size===0) start=new Date(end.getTime()-24*60*60*1000);
+        const serviceLogMap=state.logEntries.get(service._key)||new Map();
+        state.logEntries.set(service._key,serviceLogMap);
+        while(hasMore && pageCount<10){
+          const params=new URLSearchParams({ownerId:service.ownerId,resource:service.id,startTime:start.toISOString(),endTime:end.toISOString(),direction:'backward'});
+          const data=await proxyRequest(account,`/v1/logs?${params.toString()}`);
+          const logs=data&&Array.isArray(data.logs)?data.logs:[];
+          for(const log of logs){
+            const timestamp=log.timestamp||''; const message=log.message||JSON.stringify(log); const key=log.id||`${timestamp}|${message}`;
+            if(!serviceLogMap.has(key)) serviceLogMap.set(key,{timestamp,message,id:key});
+          }
+          hasMore=Boolean(data&&data.hasMore&&data.nextStartTime&&data.nextEndTime);
+          if(hasMore){ start=new Date(data.nextStartTime); end.setTime(new Date(data.nextEndTime).getTime()); }
+          pageCount++;
+          if(logs.length===0 && !hasMore) break;
         }
-        const entries=Array.from(serviceLogMap.values()).sort((a,b)=>new Date(a.timestamp||0)-new Date(b.timestamp||0));
+        const entries=Array.from(state.logEntries.get(service._key).values()).sort((a,b)=>new Date(a.timestamp||0)-new Date(b.timestamp||0));
         const nearBottom=output.scrollHeight-output.scrollTop-output.clientHeight<60;
         output.replaceChildren();
-        if(entries.length===0){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent='ログはまだありません。自動更新中です。';output.append(empty);}
+        if(entries.length===0){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent='指定期間内のログはありません。自動更新をONにすると新しいログを取得します。';output.append(empty);}
         for(const entry of entries){const line=document.createElement('div');line.className='log-line';const time=document.createElement('span');time.className='log-time';time.textContent=entry.timestamp?new Date(entry.timestamp).toLocaleString('ja-JP'):'時刻不明';const msg=document.createElement('span');msg.className='log-message';msg.textContent=entry.message;line.append(time,msg);output.append(line);}
-        $('#logCount').textContent=`${entries.length.toLocaleString()} 件保存（このページを開いている間）`;
+        $('#logCount').textContent=`${entries.length.toLocaleString()} 件保存（このページを開いている間）${hasMore?' · さらに過去のログがあります':''}`;
         if(nearBottom) output.scrollTop=output.scrollHeight;
       }catch(error){
         if(!silent){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent=`ログを取得できませんでした：${error.message}`;output.append(empty);}
-        if(silent) showToast(`ログ自動更新：${error.message}`,'error',5000);
+        if(silent) showToast(`ログ更新：${error.message}`,'error',5000);
       }finally{state.logsLoading=false;}
     }
 
@@ -1131,7 +1170,8 @@
     servicesGrid.addEventListener('click',(event)=>{const card=event.target.closest('[data-open-service]');if(!card)return;const service=state.services.find(item=>item._key===card.dataset.openService);if(service)openServicePage(service);});
     $('#detailActions').addEventListener('click',(event)=>{const button=event.target.closest('[data-action]');if(!button||button.disabled)return;const service=state.selectedService;if(service)performServiceAction(service,button.dataset.action);});
     $('#backToServices').addEventListener('click',closeServicePage);
-    $('#refreshDetailLogs').addEventListener('click',()=>loadLogs(false));
+    $('#refreshDetailLogs').addEventListener('click',()=>loadLogs(false, false));
+    $('#logPollingToggle').addEventListener('click',()=>setLogPolling(!state.logPollingEnabled));
 
     const storedTheme=localStorage.getItem('render_manager_theme'); const savedTheme=storedTheme==='dark'?'dark':'light'; document.body.dataset.theme=savedTheme;
     function updateThemeButton(){ const label=document.body.dataset.theme==='dark'?'☀️ ライト':'🌙 ダーク'; $('#themeToggle').textContent=label; $('#detailThemeToggle').textContent=label; }
