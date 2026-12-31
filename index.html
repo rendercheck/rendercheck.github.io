@@ -117,6 +117,25 @@
     .filters select { width: 155px; }
     .services-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .service-card { min-width: 0; padding: 15px; box-shadow: 0 12px 32px rgba(0, 0, 0, .19); }
+    /* Service list status + subtle motion */
+    .service-list-item { position:relative; overflow:hidden; isolation:isolate; transition:transform .22s ease, border-color .22s ease, box-shadow .22s ease, background .22s ease; animation:serviceEnter .38s both; }
+    .service-list-item::before { content:""; position:absolute; inset:0 auto 0 0; width:3px; background:var(--service-accent,#35c98a); opacity:.9; }
+    .service-list-item:hover { transform:translateY(-3px); border-color:rgba(110,168,255,.55); box-shadow:0 17px 38px rgba(30,90,160,.17); }
+    .service-list-item:active { transform:translateY(-1px) scale(.995); }
+    .service-state { display:inline-flex; align-items:center; gap:7px; padding:6px 9px; border:1px solid var(--state-border); border-radius:999px; background:var(--state-bg); color:var(--state-color); font-size:10px; font-weight:800; white-space:nowrap; }
+    .service-state.online { --state-color:#16865b; --state-bg:rgba(53,201,138,.12); --state-border:rgba(53,201,138,.3); }
+    .service-state.offline { --state-color:#d44757; --state-bg:rgba(255,107,120,.12); --state-border:rgba(255,107,120,.3); }
+    .service-state.working { --state-color:#b7791f; --state-bg:rgba(245,189,79,.14); --state-border:rgba(245,189,79,.35); }
+    .service-state-dot { width:7px; height:7px; border-radius:50%; background:currentColor; box-shadow:0 0 0 3px color-mix(in srgb,currentColor 13%,transparent); }
+    .service-state.working .service-state-dot { width:11px; height:11px; background:transparent; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; box-shadow:none; animation:serviceSpin .72s linear infinite; }
+    .service-list-item .service-name { display:block; }
+    .service-list-item .service-account { margin-top:1px; }
+    @keyframes serviceSpin { to { transform:rotate(360deg); } }
+    @keyframes serviceEnter { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes softPulse { 0%,100% { opacity:1; } 50% { opacity:.55; } }
+    .btn.is-loading { pointer-events:none; }
+    .btn-spinner { display:inline-block; width:12px; height:12px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:serviceSpin .7s linear infinite; vertical-align:-2px; }
+    @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; transition-duration:.01ms!important; } }
     .service-top { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
     .service-name-wrap { min-width: 0; }
     .service-name { margin: 0; font-size: 15px; font-weight: 780; letter-spacing: -.2px; overflow-wrap: anywhere; }
@@ -283,12 +302,14 @@
     .metrics-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
     .metrics-head h3 { margin:0; font-size:15px; }
     .metrics-controls { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
-    .metrics-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-    .metric-card { min-width:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); padding:11px; }
-    .metric-card h4 { margin:0 0 7px; font-size:12px; display:flex; justify-content:space-between; gap:8px; }
-    .metric-card svg { width:100%; height:118px; display:block; overflow:visible; }
-    .metric-card .metric-meta { color:var(--muted); font-size:10px; margin-top:5px; }
-    .metric-card .metric-toggle { font-size:10px; font-weight:500; }
+    .metrics-grid { display:grid; grid-template-columns:minmax(145px, 205px) minmax(0,1fr); gap:12px; align-items:stretch; }
+    .metric-selector { display:flex; flex-direction:column; gap:7px; min-width:0; }
+    .metric-select-btn { width:100%; min-height:40px; justify-content:flex-start; text-align:left; white-space:normal; line-height:1.35; }
+    .metric-select-btn[aria-pressed="true"] { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); font-weight:700; }
+    .metric-display { min-width:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); padding:13px; }
+    .metric-display h4 { margin:0 0 8px; font-size:13px; }
+    .metric-display svg { width:100%; height:220px; display:block; overflow:visible; }
+    .metric-display .metric-meta { color:var(--muted); font-size:11px; margin-top:8px; }
     .detail-logs { display:flex; flex-direction:column; min-height:38vh; }
     .detail-logs #logsOutput { min-height:180px; max-height:42vh; }
     .detail-page.logs-fullscreen .detail-workspace { display:block; }
@@ -305,7 +326,7 @@
     .history-item { border:1px solid var(--line); background:var(--surface-2); border-radius:11px; padding:11px; margin:8px 0; }
     .history-item p { margin:5px 0 0; color:var(--muted); font-size:11px; }
     body[data-theme="dark"] .metric-card { background:#101b2b; }
-    @media(max-width:760px) { .metrics-grid { grid-template-columns:1fr; } .inline-form { grid-template-columns:1fr; } }
+    @media(max-width:760px) { .metrics-grid { grid-template-columns: minmax(105px, 34%) minmax(0,1fr); gap:8px; } .metric-display { padding:8px; } .metric-display svg { height:170px; } .metric-select-btn { font-size:11px; padding:8px; } .inline-form { grid-template-columns:1fr; } }
 
     .logs-toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:13px; border-bottom:1px solid var(--line); }
     .logs-toolbar small { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
@@ -634,10 +655,24 @@
       }
     }
 
+    function isServiceWorking(service) {
+      return !!(service._restartPending || service._resumePending || state.busy.has(`${service._key}:restart`) || state.busy.has(`${service._key}:resume`));
+    }
+
     function getStatus(service) {
-      if (service.suspended === 'suspended') return { label: '一時停止中', className: 'warn', filter: 'suspended' };
-      if (service.suspended === 'not_suspended') return { label: '稼働中', className: 'good', filter: 'running' };
+      if (isServiceWorking(service)) return { label: '再起動・起動確認中', className: 'warn', filter: 'unknown' };
+      if (service.suspended === 'suspended') return { label: 'オフライン', className: 'bad', filter: 'suspended' };
+      if (service.suspended === 'not_suspended') return { label: 'オンライン', className: 'good', filter: 'running' };
       return { label: '状態不明', className: '', filter: 'unknown' };
+    }
+
+    function updateServiceFromApi(service, latest) {
+      const updated = { ...service, ...latest, accountId: service.accountId, accountLabel: service.accountLabel, _key: service._key };
+      const index = state.services.findIndex(item => item._key === service._key);
+      if (index >= 0) state.services[index] = updated;
+      if (state.selectedService?._key === service._key) state.selectedService = updated;
+      if (state.activeDialog?._key === service._key) state.activeDialog = updated;
+      return updated;
     }
 
     function matchesFilters(service) {
@@ -669,7 +704,12 @@
       const serviceBusy = Array.from(state.busy).some((key) => key.startsWith(`${service._key}:`));
       button.disabled = unsupportedCron || serviceBusy;
       if (unsupportedCron) button.title = 'Cron Jobではこの操作はサポートされていません';
-      if (state.busy.has(`${service._key}:${action}`)) button.textContent = '処理中…';
+      if (state.busy.has(`${service._key}:${action}`)) {
+        button.classList.add('is-loading');
+        button.replaceChildren();
+        const spinner=document.createElement('span'); spinner.className='btn-spinner';
+        button.append(spinner, document.createTextNode(action==='restart'?' 再起動中…':action==='resume'?' 起動確認中…':' 処理中…'));
+      }
       return button;
     }
 
@@ -687,15 +727,23 @@
       }
       for (const service of visible) {
         const card=document.createElement('button'); card.type='button'; card.className='service-card service-list-item';
-        card.dataset.openService=service._key; card.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:15px;text-align:left;width:100%;cursor:pointer;min-height:72px';
+        card.dataset.openService=service._key; card.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:15px;text-align:left;width:100%;cursor:pointer;min-height:76px';
         const left=document.createElement('span'); left.style.cssText='display:flex;align-items:center;gap:12px;min-width:0';
         const marker=document.createElement('span'); marker.textContent='▣'; marker.style.cssText='font-size:20px;color:var(--blue);flex:0 0 auto';
         const nameWrap=document.createElement('span'); nameWrap.style.cssText='display:grid;gap:5px;min-width:0';
         const name=document.createElement('strong'); name.className='service-name'; name.textContent=service.name||'(名前なし)';
-        nameWrap.append(name); left.append(marker,nameWrap);
-        const arrow=document.createElement('span'); arrow.textContent='›'; arrow.style.cssText='font-size:23px;color:var(--muted);margin-left:8px';
-        const right=document.createElement('span'); right.style.cssText='display:flex;align-items:center;flex:0 0 auto'; right.append(arrow);
-        card.append(left,right); servicesGrid.append(card);
+        const account=document.createElement('small'); account.className='service-account'; account.textContent=service.accountLabel||'Render account';
+        nameWrap.append(name,account); left.append(marker,nameWrap);
+        const statusInfo=getStatus(service);
+        const working=isServiceWorking(service);
+        const status=document.createElement('span'); status.className=`service-state ${working?'working':service.suspended==='suspended'?'offline':service.suspended==='not_suspended'?'online':''}`;
+        const dot=document.createElement('span'); dot.className='service-state-dot';
+        const statusText=document.createElement('span'); statusText.textContent=working?'再起動中':service.suspended==='suspended'?'オフライン':service.suspended==='not_suspended'?'オンライン':'状態不明';
+        status.append(dot,statusText);
+        card.style.setProperty('--service-accent',working?'#e4a93d':service.suspended==='suspended'?'#e35d6b':'#35c98a');
+        const right=document.createElement('span'); right.style.cssText='display:flex;align-items:center;gap:10px;flex:0 0 auto';
+        const arrow=document.createElement('span'); arrow.textContent='›'; arrow.style.cssText='font-size:23px;color:var(--muted)';
+        right.append(status,arrow); card.append(left,right); servicesGrid.append(card);
       }
     }
 
@@ -1007,16 +1055,97 @@
           restart: '再起動リクエストを送信しました。',
           deploy: '最新コミットのデプロイを開始しました。',
           deployClear: 'キャッシュを削除してデプロイを開始しました。',
-          suspend: '一時停止リクエストを送信しました。',
-          resume: '再開リクエストを送信しました。'
+          suspend: '一時停止リクエストを送信しました。'
         };
-        showToast(messages[action] || '操作が完了しました。', 'success');
+        if (action === 'resume') {
+          // POSTの成功は「再開要求の受付」であり、稼働状態になった証明ではない。
+          // Render APIを定期確認し、suspended=not_suspended を確認してから画面状態を更新する。
+          service._resumePending = true;
+          showToast('再開要求を受け付けました。Render側の状態を確認しています…', 'info', 5000);
+          const startedAt = Date.now();
+          let confirmed = false;
+          while (Date.now() - startedAt < 120000) {
+            await new Promise(resolve => window.setTimeout(resolve, 4000));
+            try {
+              const latestData = await proxyRequest(account, `/v1/services/${encodeURIComponent(service.id)}`);
+              const latest = latestData?.service || latestData?.data?.service || latestData?.data || latestData;
+              if (latest && latest.id && latest.suspended === 'not_suspended') {
+                const updated = { ...service, ...latest, accountId: service.accountId, accountLabel: service.accountLabel, _key: service._key };
+                const index = state.services.findIndex(item => item._key === service._key);
+                if (index >= 0) state.services[index] = updated;
+                if (state.selectedService?._key === service._key) state.selectedService = updated;
+                if (state.activeDialog?._key === service._key) state.activeDialog = updated;
+                service._resumePending = false;
+                confirmed = true;
+                renderServices();
+                if (state.selectedService?._key === service._key) {
+                  const meta = $('#detailMeta');
+                  if (meta?.firstElementChild) meta.firstElementChild.textContent = `状態：${getStatus(updated).label}`;
+                  const actions = $('#detailActions');
+                  if (actions) {
+                    actions.replaceChildren();
+                    for (const [label, nextAction] of [['↻ 再起動','restart'],['▶ デプロイ','deploy'],['🧹 キャッシュ削除してデプロイ','deployClear'],['Ⅱ 一時停止','suspend']]) {
+                      const b = createActionButton(label, nextAction, updated);
+                      if (nextAction === 'suspend') b.classList.add('danger');
+                      actions.append(b);
+                    }
+                  }
+                }
+                showToast('サービスの再開を確認しました。状態を「稼働中」に更新しました。', 'success', 6000);
+                break;
+              }
+            } catch (pollError) {
+              console.warn('再開状態の確認を再試行します:', pollError.message);
+            }
+          }
+          if (!confirmed) {
+            service._resumePending = false;
+            showToast('再開要求は受け付けられましたが、2分以内に稼働状態を確認できませんでした。更新ボタンで状態を再確認してください。', 'warning', 8000);
+          }
+        } else if (action === 'restart') {
+          // 再起動APIの受付だけでは完了扱いにしない。サービス状態を確認してからスピナーを解除する。
+          service._restartPending = true;
+          renderServices();
+          showToast('再起動要求を受け付けました。Render側の再起動完了を確認しています…', 'info', 5000);
+          const startedAt = Date.now();
+          let confirmed = false;
+          while (Date.now() - startedAt < 120000) {
+            await new Promise(resolve => window.setTimeout(resolve, 4000));
+            try {
+              const latestData = await proxyRequest(account, `/v1/services/${encodeURIComponent(service.id)}`);
+              const latest = latestData?.service || latestData?.data?.service || latestData?.data || latestData;
+              const apiStatus = String(latest?.status || latest?.serviceStatus || '').toLowerCase();
+              const enoughTime = Date.now() - startedAt >= 8000;
+              const isLive = apiStatus === 'live' || apiStatus === 'available' || (!apiStatus && latest?.suspended === 'not_suspended');
+              if (latest && latest.id && enoughTime && isLive && latest.suspended !== 'suspended') {
+                const updated = updateServiceFromApi(service, latest);
+                updated._restartPending = false;
+                service._restartPending = false;
+                confirmed = true;
+                renderServices();
+                if (state.selectedService?._key === service._key) {
+                  const meta=$('#detailMeta');
+                  if(meta?.firstElementChild) meta.firstElementChild.textContent=`状態：${getStatus(updated).label}`;
+                }
+                showToast('Render側でサービスの稼働状態を確認しました。', 'success', 6000);
+                break;
+              }
+            } catch (pollError) {
+              console.warn('再起動状態の確認を再試行します:', pollError.message);
+            }
+          }
+          service._restartPending = false;
+          if (!confirmed) showToast('再起動要求は受け付けられましたが、2分以内に稼働状態を確認できませんでした。サービス一覧を再読み込みしてください。', 'warning', 8000);
+        } else {
+          showToast(messages[action] || '操作が完了しました。', 'success');
+        }
         if (result && typeof result === 'object' && result.message) {
-          // API応答を補足表示。HTMLとして挿入しない。
           showToast(result.message, 'info', 3000);
         }
-        window.setTimeout(() => loadAllAccounts(), 1200);
+        window.setTimeout(() => loadAllAccounts(), action === 'resume' ? 500 : 1200);
       } catch (error) {
+        if (action === 'restart') service._restartPending = false;
+        if (action === 'resume') service._resumePending = false;
         showToast(`${service.name}：${error.message}`, 'error', 7000);
       } finally {
         state.busy.delete(actionKey);
@@ -1215,24 +1344,27 @@
       {key:'postgres-replication-slot-lag',label:'論理レプリケーション遅延（WAL）',endpoint:'/v1/metrics/postgres-replication-slot-lag',types:['postgres'],unit:'bytes'},
       {key:'postgres-replication-slot-retained-wal',label:'保持WALサイズ',endpoint:'/v1/metrics/postgres-replication-slot-retained-wal',types:['postgres'],unit:'bytes'}
     ];
-    function metricEnabled(service,key){const m=state.metricVisible.get(service._key);return !m||m[key]!==false;}
+    function metricPoints(series){return (series||[]).flatMap(s=>(s.values||[]).map(v=>({t:new Date(v.timestamp).getTime(),v:Number(v.value)}))).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v));}
     function drawMetricChart(card,series){
-      const all=(series||[]).flatMap(s=>(s.values||[]).map(v=>({t:new Date(v.timestamp).getTime(),v:Number(v.value)}))).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v));
-      const svgNS='http://www.w3.org/2000/svg'; const svg=document.createElementNS(svgNS,'svg');svg.setAttribute('viewBox','0 0 600 150');svg.setAttribute('role','img');svg.setAttribute('aria-label','メトリクス折れ線グラフ');
-      if(!all.length){const t=document.createElementNS(svgNS,'text');t.setAttribute('x','300');t.setAttribute('y','78');t.setAttribute('text-anchor','middle');t.setAttribute('fill','currentColor');t.textContent='データなし';svg.append(t);card.append(svg);return;}
-      const min=Math.min(...all.map(p=>p.v)),max=Math.max(...all.map(p=>p.v)),span=max-min||1;const left=34,right=588,top=10,bottom=126;
+      const all=metricPoints(series);
+      const svgNS='http://www.w3.org/2000/svg'; const svg=document.createElementNS(svgNS,'svg');svg.setAttribute('viewBox','0 0 600 220');svg.setAttribute('role','img');svg.setAttribute('aria-label','メトリクス折れ線グラフ');
+      const min=Math.min(...all.map(p=>p.v)),max=Math.max(...all.map(p=>p.v)),span=max-min||1;const left=42,right=588,top=14,bottom=190;
       for(let i=0;i<4;i++){const y=top+(bottom-top)*i/3;const line=document.createElementNS(svgNS,'line');line.setAttribute('x1',left);line.setAttribute('x2',right);line.setAttribute('y1',y);line.setAttribute('y2',y);line.setAttribute('stroke','currentColor');line.setAttribute('opacity','.13');svg.append(line);}
-      series.forEach((s,si)=>{const vals=(s.values||[]).map(v=>({t:new Date(v.timestamp).getTime(),v:Number(v.value)})).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v)).sort((a,b)=>a.t-b.t);if(!vals.length)return;const t0=Math.min(...all.map(p=>p.t)),t1=Math.max(...all.map(p=>p.t)),dt=t1-t0||1;const pts=vals.map(p=>`${left+(p.t-t0)/dt*(right-left)},${bottom-(p.v-min)/span*(bottom-top)}`).join(' ');const poly=document.createElementNS(svgNS,'polyline');poly.setAttribute('points',pts);poly.setAttribute('fill','none');poly.setAttribute('stroke',`hsl(${(si*83+208)%360} 72% 53%)`);poly.setAttribute('stroke-width','2.7');poly.setAttribute('stroke-linejoin','round');poly.setAttribute('stroke-linecap','round');svg.append(poly);});
-      const last=all.sort((a,b)=>a.t-b.t).at(-1);const meta=document.createElement('div');meta.className='metric-meta';meta.textContent=`最新値：${last.v.toLocaleString('ja-JP',{maximumFractionDigits:3})} · 最小 ${min.toLocaleString('ja-JP',{maximumFractionDigits:2})} · 最大 ${max.toLocaleString('ja-JP',{maximumFractionDigits:2})} · ${series[0]?.unit||''}`;card.append(svg,meta);
+      series.forEach((s,si)=>{const vals=(s.values||[]).map(v=>({t:new Date(v.timestamp).getTime(),v:Number(v.value)})).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v)).sort((a,b)=>a.t-b.t);if(!vals.length)return;const t0=Math.min(...all.map(p=>p.t)),t1=Math.max(...all.map(p=>p.t)),dt=t1-t0||1;const pts=vals.map(p=>`${left+(p.t-t0)/dt*(right-left)},${bottom-(p.v-min)/span*(bottom-top)}`).join(' ');const poly=document.createElementNS(svgNS,'polyline');poly.setAttribute('points',pts);poly.setAttribute('fill','none');poly.setAttribute('stroke',`hsl(${(si*83+208)%360} 72% 53%)`);poly.setAttribute('stroke-width','3');poly.setAttribute('stroke-linejoin','round');poly.setAttribute('stroke-linecap','round');svg.append(poly);});
+      const last=[...all].sort((a,b)=>a.t-b.t).at(-1);const meta=document.createElement('div');meta.className='metric-meta';meta.textContent=`最新値：${last.v.toLocaleString('ja-JP',{maximumFractionDigits:3})} · 最小 ${min.toLocaleString('ja-JP',{maximumFractionDigits:2})} · 最大 ${max.toLocaleString('ja-JP',{maximumFractionDigits:2})} · ${series.find(x=>x.unit)?.unit||''}`;card.replaceChildren(svg,meta);
     }
     async function loadMetrics(){
       const service=state.selectedService,grid=$('#metricsGrid');if(!service||!grid)return;const account=state.accounts.find(a=>a.id===service.accountId);if(!account)return;
       const isPostgres=String(service.type||'').toLowerCase().includes('postgres');const defs=METRIC_DEFS.filter(d=>d.types.includes(isPostgres?'postgres':service.type));
       if(!defs.length){grid.textContent='このサービス種別では取得可能なメトリクスがありません。';return;}
-      grid.replaceChildren();const range=Number($('#metricsRange')?.value||1),end=new Date(),start=new Date(end.getTime()-range*3600000);const params=new URLSearchParams({resource:service.id,startTime:start.toISOString(),endTime:end.toISOString(),resolutionSeconds:range===1?'60':range===6?'300':'900'});
-      await Promise.all(defs.map(async def=>{const card=document.createElement('article');card.className='metric-card';const head=document.createElement('h4');const title=document.createElement('span');title.textContent=def.label;const toggle=document.createElement('label');toggle.className='metric-toggle';const cb=document.createElement('input');cb.type='checkbox';cb.checked=metricEnabled(service,def.key);cb.addEventListener('change',()=>{const m=state.metricVisible.get(service._key)||{};m[def.key]=cb.checked;state.metricVisible.set(service._key,m);card.style.display=cb.checked?'block':'none';});toggle.append(cb,document.createTextNode(' 表示'));head.append(title,toggle);card.append(head);grid.append(card);card.style.display=cb.checked?'block':'none';
-        try{const data=await proxyRequest(account,`${def.endpoint}?${params}`);const series=Array.isArray(data)?data:(data?.data||[]);state.metricData.set(`${service._key}:${def.key}`,series);drawMetricChart(card,series);}catch(e){const error=document.createElement('div');error.className='metric-meta';error.textContent=`取得不可：${e.message}`;card.append(error);}
-      }));
+      grid.replaceChildren();const loading=document.createElement('div');loading.className='modal-empty';loading.textContent='メトリクスを取得しています…';grid.append(loading);
+      const range=Number($('#metricsRange')?.value||1),end=new Date(),start=new Date(end.getTime()-range*3600000);const params=new URLSearchParams({resource:service.id,startTime:start.toISOString(),endTime:end.toISOString(),resolutionSeconds:range===1?'60':range===6?'300':'900'});
+      const results=await Promise.all(defs.map(async def=>{try{const data=await proxyRequest(account,`${def.endpoint}?${params}`);const series=Array.isArray(data)?data:(data?.data||[]);state.metricData.set(`${service._key}:${def.key}`,series);return {def,series,ok:metricPoints(series).length>0};}catch(e){return {def,series:[],ok:false};}}));
+      const available=results.filter(x=>x.ok);grid.replaceChildren();if(!available.length){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent='表示できるメトリクスデータがありません。';grid.append(empty);return;}
+      const selector=document.createElement('nav');selector.className='metric-selector';selector.setAttribute('aria-label','表示するグラフ');const display=document.createElement('section');display.className='metric-display';grid.append(selector,display);
+      let active=available[0].def.key;const saved=state.metricVisible.get(service._key)?.selectedMetric;if(available.some(x=>x.def.key===saved))active=saved;
+      const showMetric=(key)=>{const item=available.find(x=>x.def.key===key);if(!item)return;active=key;const prefs=state.metricVisible.get(service._key)||{};prefs.selectedMetric=key;state.metricVisible.set(service._key,prefs);selector.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===key)));const heading=document.createElement('h4');heading.textContent=item.def.label;display.replaceChildren(heading);drawMetricChart(display,item.series);display.prepend(heading);};
+      available.forEach(item=>{const button=document.createElement('button');button.type='button';button.className='btn metric-select-btn';button.textContent=item.def.label;button.dataset.key=item.def.key;button.setAttribute('aria-pressed','false');button.addEventListener('click',()=>showMetric(item.def.key));selector.append(button);});showMetric(active);
     }
     function buildModal(service,title){state.activeDialog=service;const body=$('#dialogBody');body.replaceChildren();$('#dialogTitle').textContent=title;$('#dialogSubtitle').textContent=`${service.accountLabel} / ${service.name} / ${service.id}`;if(!detailDialog.open)detailDialog.showModal();return body;}
     async function openEnvironmentVariables(){const service=state.selectedService,body=buildModal(service,'環境変数・シークレット');const account=state.accounts.find(a=>a.id===service.accountId);const wrap=document.createElement('div');wrap.textContent='環境変数を読み込んでいます…';body.append(wrap);try{const data=await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars?limit=100`);const rows=unwrapCollection(data,'envVars').map(x=>x.envVar||x);wrap.replaceChildren();const form=document.createElement('form');form.className='inline-form';const key=document.createElement('input');key.placeholder='KEY';key.required=true;const value=document.createElement('input');value.placeholder='VALUE';value.required=true;value.type='password';const add=document.createElement('button');add.className='btn primary';add.textContent='追加 / 更新';form.append(key,value,add);form.addEventListener('submit',async e=>{e.preventDefault();try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars/${encodeURIComponent(key.value)}`,'PUT',{value:value.value});showToast('環境変数を保存しました。','success');openEnvironmentVariables();}catch(err){showToast(err.message,'error');}});wrap.append(form);const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');head.innerHTML='<th>キー</th><th>値</th><th>操作</th>';table.append(head);for(const item of rows){const tr=document.createElement('tr'),k=document.createElement('td'),v=document.createElement('td'),a=document.createElement('td');k.textContent=item.key||'';const inp=document.createElement('input');inp.type='password';inp.value=item.value||'';inp.autocomplete='off';const reveal=document.createElement('button');reveal.className='btn small';reveal.textContent='表示';reveal.addEventListener('click',()=>inp.type=inp.type==='password'?'text':'password');const save=document.createElement('button');save.className='btn small';save.textContent='保存';save.addEventListener('click',async()=>{try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars/${encodeURIComponent(item.key)}`,'PUT',{value:inp.value});showToast(`${item.key}を更新しました`,'success');}catch(err){showToast(err.message,'error');}});const del=document.createElement('button');del.className='btn small danger';del.textContent='削除';del.addEventListener('click',async()=>{if(!confirm(`${item.key}を削除しますか？`))return;try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars/${encodeURIComponent(item.key)}`,'DELETE');openEnvironmentVariables();}catch(err){showToast(err.message,'error');}});v.append(inp,reveal);a.append(save,del);tr.append(k,v,a);table.append(tr);}wrap.append(table);const note=document.createElement('p');note.className='security-note';note.textContent='値は初期状態で非表示です。Render APIの権限によってはシークレット値を取得できない場合があります。変更後の反映にはデプロイが必要です。';wrap.append(note);}catch(e){wrap.textContent=`取得できませんでした：${e.message}`;}}
