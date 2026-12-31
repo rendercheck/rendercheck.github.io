@@ -278,6 +278,34 @@
     body[data-theme="dark"] .log-message { color:#dce7f6; }
     body[data-theme="dark"] .log-time { color:#9aacc5; }
 
+
+    /* v11: page, modal and dynamically-added UI motion */
+    @keyframes detailReveal { from { opacity:0; transform:translateY(18px) scale(.985); filter:blur(3px); } to { opacity:1; transform:translateY(0) scale(1); filter:blur(0); } }
+    @keyframes itemReveal { from { opacity:0; transform:translateY(10px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
+    @keyframes modalReveal { from { opacity:0; transform:translateY(14px) scale(.97); } to { opacity:1; transform:translateY(0) scale(1); } }
+    @keyframes graphReveal { from { opacity:0; transform:translateX(8px); } to { opacity:1; transform:translateX(0); } }
+    #detailPage.detail-enter { animation:detailReveal .48s cubic-bezier(.2,.75,.25,1) both; }
+    dialog[open] { animation:modalReveal .25s cubic-bezier(.2,.75,.25,1) both; }
+    dialog[open]::backdrop { animation:fadeBackdrop .22s ease both; }
+    @keyframes fadeBackdrop { from { opacity:0; } to { opacity:1; } }
+    .ui-enter { animation:itemReveal .32s cubic-bezier(.2,.75,.25,1) both; }
+    .metric-display { position:relative; overflow:hidden; transition:border-color .2s,box-shadow .2s,transform .2s; }
+    .metric-display.graph-enter { animation:graphReveal .28s ease both; }
+    .metric-select-btn { transition:transform .18s,background .18s,border-color .18s,box-shadow .18s; }
+    .metric-select-btn:hover { transform:translateX(3px); }
+    .metric-select-btn[aria-pressed="true"] { box-shadow:inset 3px 0 0 var(--accent),0 5px 16px rgba(55,120,220,.1); }
+    .metric-chart-wrap { position:relative; width:100%; }
+    .metric-chart-wrap svg { touch-action:pan-y; cursor:crosshair; }
+    .metric-hover-line { stroke:var(--accent); stroke-width:1.5; stroke-dasharray:4 4; opacity:.9; pointer-events:none; }
+    .metric-hover-dot { fill:var(--accent); stroke:var(--surface); stroke-width:2.5; pointer-events:none; }
+    .metric-tooltip { position:absolute; z-index:4; min-width:155px; max-width:min(260px,75%); padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--text); box-shadow:0 10px 28px rgba(0,0,0,.2); font-size:10px; line-height:1.55; pointer-events:none; transform:translateY(-50%); backdrop-filter:blur(12px); }
+    .metric-tooltip strong { display:block; margin-bottom:4px; font-size:10px; }
+    .metric-tooltip-row { display:flex; justify-content:space-between; gap:12px; white-space:nowrap; }
+    .metric-tooltip-row b { font-variant-numeric:tabular-nums; }
+    .metric-hint { color:var(--muted); font-size:10px; margin-top:5px; }
+    .metric-select-btn:focus-visible,.btn:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+    @media(prefers-reduced-motion:reduce) { #detailPage.detail-enter,.ui-enter,.metric-display.graph-enter { animation:none!important; } }
+
     .detail-page { display:none; min-height:calc(100vh - 52px); padding:22px; border:1px solid var(--line); border-radius:20px; background:var(--surface); box-shadow:var(--shadow); }
     body.detail-open .shell > :not(#detailPage) { display:none !important; }
     body.detail-open #detailPage { display:block; }
@@ -656,11 +684,20 @@
     }
 
     function isServiceWorking(service) {
-      return !!(service._restartPending || service._resumePending || state.busy.has(`${service._key}:restart`) || state.busy.has(`${service._key}:resume`));
+      return !!(service._restartPending || service._resumePending || service._deployPending ||
+        state.busy.has(`${service._key}:restart`) || state.busy.has(`${service._key}:resume`) ||
+        state.busy.has(`${service._key}:deploy`) || state.busy.has(`${service._key}:deployClear`));
+    }
+
+    function getWorkingLabel(service) {
+      if (service._restartPending || state.busy.has(`${service._key}:restart`)) return '再起動中';
+      if (service._resumePending || state.busy.has(`${service._key}:resume`)) return '起動確認中';
+      if (service._deployPending || state.busy.has(`${service._key}:deploy`) || state.busy.has(`${service._key}:deployClear`)) return 'デプロイ中';
+      return '処理中';
     }
 
     function getStatus(service) {
-      if (isServiceWorking(service)) return { label: '再起動・起動確認中', className: 'warn', filter: 'unknown' };
+      if (isServiceWorking(service)) return { label: getWorkingLabel(service), className: 'warn', filter: 'unknown' };
       if (service.suspended === 'suspended') return { label: 'オフライン', className: 'bad', filter: 'suspended' };
       if (service.suspended === 'not_suspended') return { label: 'オンライン', className: 'good', filter: 'running' };
       return { label: '状態不明', className: '', filter: 'unknown' };
@@ -708,7 +745,8 @@
         button.classList.add('is-loading');
         button.replaceChildren();
         const spinner=document.createElement('span'); spinner.className='btn-spinner';
-        button.append(spinner, document.createTextNode(action==='restart'?' 再起動中…':action==='resume'?' 起動確認中…':' 処理中…'));
+        const loadingText = action==='restart' ? ' 再起動中…' : action==='resume' ? ' 起動確認中…' : (action==='deploy'||action==='deployClear') ? ' デプロイ中…' : ' 処理中…';
+        button.append(spinner, document.createTextNode(loadingText));
       }
       return button;
     }
@@ -738,7 +776,7 @@
         const working=isServiceWorking(service);
         const status=document.createElement('span'); status.className=`service-state ${working?'working':service.suspended==='suspended'?'offline':service.suspended==='not_suspended'?'online':''}`;
         const dot=document.createElement('span'); dot.className='service-state-dot';
-        const statusText=document.createElement('span'); statusText.textContent=working?'再起動中':service.suspended==='suspended'?'オフライン':service.suspended==='not_suspended'?'オンライン':'状態不明';
+        const statusText=document.createElement('span'); statusText.textContent=working?getWorkingLabel(service):service.suspended==='suspended'?'オフライン':service.suspended==='not_suspended'?'オンライン':'状態不明';
         status.append(dot,statusText);
         card.style.setProperty('--service-accent',working?'#e4a93d':service.suspended==='suspended'?'#e35d6b':'#35c98a');
         const right=document.createElement('span'); right.style.cssText='display:flex;align-items:center;gap:10px;flex:0 0 auto';
@@ -752,6 +790,7 @@
       state.selectedService=service; state.activeDialog=service; state.activeDialogType='logs';
       if(!state.logEntries.has(service._key)) state.logEntries.set(service._key,new Map());
       document.body.classList.add('detail-open');
+      const detailPage=$('#detailPage');detailPage.classList.remove('detail-enter');void detailPage.offsetWidth;detailPage.classList.add('detail-enter');
       $('#detailPage').classList.remove('logs-fullscreen');
       $('#logsOnlyToggle').setAttribute('aria-pressed','false');
       $('#logsOnlyToggle').textContent='▣ ログだけ表示';
@@ -1025,6 +1064,60 @@
       }
     }
 
+    function extractDeployRecord(data) {
+      if (!data) return null;
+      if (Array.isArray(data)) return extractDeployRecord(data[0]);
+      if (data.deploy) return extractDeployRecord(data.deploy);
+      if (data.data) return extractDeployRecord(data.data);
+      if (data.id && (data.status || data.createdAt || data.startedAt)) return data;
+      return null;
+    }
+
+    async function waitForDeployCompletion(account, service, initialResponse, startedAt) {
+      const initial = extractDeployRecord(initialResponse);
+      let deployId = initial?.id || initial?.deployId || null;
+      const maxWaitMs = 120 * 60 * 1000; // Renderのビルド上限を考慮して最大2時間待機
+      const deadline = Date.now() + maxWaitMs;
+      const terminalSuccess = new Set(['live']);
+      const terminalFailure = new Set(['build_failed','update_failed','pre_deploy_failed','canceled']);
+      let lastStatus = initial?.status || 'created';
+      while (Date.now() < deadline) {
+        await new Promise(resolve => window.setTimeout(resolve, 5000));
+        let current = null;
+        if (deployId) {
+          const data = await proxyRequest(account, `/v1/services/${encodeURIComponent(service.id)}/deploys/${encodeURIComponent(deployId)}`);
+          current = extractDeployRecord(data) || data;
+        } else {
+          const params = new URLSearchParams({ limit: '20', createdAfter: new Date(startedAt - 5000).toISOString() });
+          const data = await proxyRequest(account, `/v1/services/${encodeURIComponent(service.id)}/deploys?${params.toString()}`);
+          const rows = unwrapCollection(data, 'deploys').map(row => row?.deploy || row).filter(Boolean);
+          current = rows.find(row => row.id && new Date(row.createdAt || row.startedAt || 0).getTime() >= startedAt - 5000) || null;
+          if (current?.id) deployId = current.id;
+        }
+        if (!current) continue;
+        lastStatus = String(current.status || lastStatus).toLowerCase();
+        service._deployStatus = lastStatus;
+        renderServices();
+        if (terminalSuccess.has(lastStatus)) return { ok: true, deploy: current };
+        if (terminalFailure.has(lastStatus)) return { ok: false, deploy: current };
+      }
+      return { ok: false, timeout: true, status: lastStatus, deployId };
+    }
+
+    async function waitForRestartEvent(account, service, startedAt) {
+      const deadline = Date.now() + 120000;
+      while (Date.now() < deadline) {
+        await new Promise(resolve => window.setTimeout(resolve, 3000));
+        const params = new URLSearchParams({ type: 'server_restarted', startTime: new Date(startedAt - 3000).toISOString(), limit: '20' });
+        const data = await proxyRequest(account, `/v1/services/${encodeURIComponent(service.id)}/events?${params.toString()}`);
+        const rows = unwrapCollection(data, 'events').map(row => row?.event || row).filter(Boolean);
+        const matched = rows.find(event => event.type === 'server_restarted' &&
+          new Date(event.timestamp || 0).getTime() >= startedAt - 3000);
+        if (matched) return matched;
+      }
+      return null;
+    }
+
     async function performServiceAction(service, action) {
       const account = state.accounts.find((item) => item.id === service.accountId);
       if (!account) return showToast('対象アカウントが見つかりません。', 'error');
@@ -1049,6 +1142,7 @@
       };
       state.busy.add(actionKey);
       renderServices();
+      const actionRequestedAt = Date.now();
       try {
         const result = await proxyRequest(account, paths[action], 'POST', action==='deployClear'?{clearCache:'clear'}:undefined);
         const messages = {
@@ -1058,9 +1152,8 @@
           suspend: '一時停止リクエストを送信しました。'
         };
         if (action === 'resume') {
-          // POSTの成功は「再開要求の受付」であり、稼働状態になった証明ではない。
-          // Render APIを定期確認し、suspended=not_suspended を確認してから画面状態を更新する。
           service._resumePending = true;
+          renderServices();
           showToast('再開要求を受け付けました。Render側の状態を確認しています…', 'info', 5000);
           const startedAt = Date.now();
           let confirmed = false;
@@ -1070,13 +1163,8 @@
               const latestData = await proxyRequest(account, `/v1/services/${encodeURIComponent(service.id)}`);
               const latest = latestData?.service || latestData?.data?.service || latestData?.data || latestData;
               if (latest && latest.id && latest.suspended === 'not_suspended') {
-                const updated = { ...service, ...latest, accountId: service.accountId, accountLabel: service.accountLabel, _key: service._key };
-                const index = state.services.findIndex(item => item._key === service._key);
-                if (index >= 0) state.services[index] = updated;
-                if (state.selectedService?._key === service._key) state.selectedService = updated;
-                if (state.activeDialog?._key === service._key) state.activeDialog = updated;
-                service._resumePending = false;
-                confirmed = true;
+                const updated = updateServiceFromApi(service, latest);
+                updated._resumePending = false; service._resumePending = false; confirmed = true;
                 renderServices();
                 if (state.selectedService?._key === service._key) {
                   const meta = $('#detailMeta');
@@ -1085,57 +1173,54 @@
                   if (actions) {
                     actions.replaceChildren();
                     for (const [label, nextAction] of [['↻ 再起動','restart'],['▶ デプロイ','deploy'],['🧹 キャッシュ削除してデプロイ','deployClear'],['Ⅱ 一時停止','suspend']]) {
-                      const b = createActionButton(label, nextAction, updated);
-                      if (nextAction === 'suspend') b.classList.add('danger');
-                      actions.append(b);
+                      const b = createActionButton(label, nextAction, updated); if (nextAction === 'suspend') b.classList.add('danger'); actions.append(b);
                     }
                   }
                 }
-                showToast('サービスの再開を確認しました。状態を「稼働中」に更新しました。', 'success', 6000);
-                break;
+                showToast('サービスの再開を確認しました。状態を「オンライン」に更新しました。', 'success', 6000); break;
               }
-            } catch (pollError) {
-              console.warn('再開状態の確認を再試行します:', pollError.message);
-            }
+            } catch (pollError) { console.warn('再開状態の確認を再試行します:', pollError.message); }
           }
-          if (!confirmed) {
-            service._resumePending = false;
-            showToast('再開要求は受け付けられましたが、2分以内に稼働状態を確認できませんでした。更新ボタンで状態を再確認してください。', 'warning', 8000);
-          }
+          if (!confirmed) { service._resumePending = false; showToast('再開要求は受け付けられましたが、2分以内にオンラインを確認できませんでした。', 'warning', 8000); }
         } else if (action === 'restart') {
-          // 再起動APIの受付だけでは完了扱いにしない。サービス状態を確認してからスピナーを解除する。
-          service._restartPending = true;
-          renderServices();
-          showToast('再起動要求を受け付けました。Render側の再起動完了を確認しています…', 'info', 5000);
-          const startedAt = Date.now();
-          let confirmed = false;
-          while (Date.now() - startedAt < 120000) {
-            await new Promise(resolve => window.setTimeout(resolve, 4000));
-            try {
+          // Renderの再起動はサービスのstatusがliveのままの場合があるため、server_restartedイベントで完了を判定する。
+          service._restartPending = true; renderServices();
+          showToast('再起動要求を送信しました。Renderの再起動完了イベントを待っています…', 'info', 5000);
+          try {
+            const event = await waitForRestartEvent(account, service, actionRequestedAt);
+            if (event) {
+              service._restartPending = false;
               const latestData = await proxyRequest(account, `/v1/services/${encodeURIComponent(service.id)}`);
               const latest = latestData?.service || latestData?.data?.service || latestData?.data || latestData;
-              const apiStatus = String(latest?.status || latest?.serviceStatus || '').toLowerCase();
-              const enoughTime = Date.now() - startedAt >= 8000;
-              const isLive = apiStatus === 'live' || apiStatus === 'available' || (!apiStatus && latest?.suspended === 'not_suspended');
-              if (latest && latest.id && enoughTime && isLive && latest.suspended !== 'suspended') {
-                const updated = updateServiceFromApi(service, latest);
-                updated._restartPending = false;
-                service._restartPending = false;
-                confirmed = true;
-                renderServices();
-                if (state.selectedService?._key === service._key) {
-                  const meta=$('#detailMeta');
-                  if(meta?.firstElementChild) meta.firstElementChild.textContent=`状態：${getStatus(updated).label}`;
-                }
-                showToast('Render側でサービスの稼働状態を確認しました。', 'success', 6000);
-                break;
-              }
-            } catch (pollError) {
-              console.warn('再起動状態の確認を再試行します:', pollError.message);
+              if (latest?.id) updateServiceFromApi(service, latest);
+              showToast('Renderの再起動完了イベントを確認しました。', 'success', 6000);
+            } else {
+              showToast('再起動要求は受け付けられましたが、2分以内に完了イベントを確認できませんでした。イベント履歴とサービス状態を確認してください。', 'warning', 9000);
             }
+          } catch (pollError) {
+            console.warn('再起動イベントの確認に失敗:', pollError);
+            showToast(`再起動要求は送信されましたが、完了確認に失敗しました：${pollError.message}`, 'warning', 9000);
+          } finally { service._restartPending = false; }
+        } else if (action === 'deploy' || action === 'deployClear') {
+          service._deployPending = true; service._deployStatus = 'created'; renderServices();
+          showToast('デプロイを開始しました。完了するまで状態を確認します…', 'info', 5000);
+          try {
+            const outcome = await waitForDeployCompletion(account, service, result, actionRequestedAt);
+            service._deployPending = false;
+            if (outcome.ok) {
+              showToast('デプロイが正常に完了しました（Live）。', 'success', 7000);
+              const latestData = await proxyRequest(account, `/v1/services/${encodeURIComponent(service.id)}`);
+              const latest = latestData?.service || latestData?.data?.service || latestData?.data || latestData;
+              if (latest?.id) updateServiceFromApi(service, latest);
+            } else if (outcome.timeout) {
+              showToast('デプロイの完了確認がタイムアウトしました。デプロイ履歴で現在の状態を確認してください。', 'warning', 9000);
+            } else {
+              showToast(`デプロイは正常終了しませんでした（${outcome.deploy?.status || outcome.status || '失敗'}）。デプロイ履歴とログを確認してください。`, 'error', 9000);
+            }
+          } catch (pollError) {
+            service._deployPending = false;
+            showToast(`デプロイ要求は送信されましたが、完了状態を取得できませんでした：${pollError.message}`, 'warning', 9000);
           }
-          service._restartPending = false;
-          if (!confirmed) showToast('再起動要求は受け付けられましたが、2分以内に稼働状態を確認できませんでした。サービス一覧を再読み込みしてください。', 'warning', 8000);
         } else {
           showToast(messages[action] || '操作が完了しました。', 'success');
         }
@@ -1146,9 +1231,13 @@
       } catch (error) {
         if (action === 'restart') service._restartPending = false;
         if (action === 'resume') service._resumePending = false;
+        if (action === 'deploy' || action === 'deployClear') service._deployPending = false;
         showToast(`${service.name}：${error.message}`, 'error', 7000);
       } finally {
         state.busy.delete(actionKey);
+        if (action === 'restart') service._restartPending = false;
+        if (action === 'resume') service._resumePending = false;
+        if (action === 'deploy' || action === 'deployClear') service._deployPending = false;
         renderServices();
       }
     }
@@ -1345,13 +1434,36 @@
       {key:'postgres-replication-slot-retained-wal',label:'保持WALサイズ',endpoint:'/v1/metrics/postgres-replication-slot-retained-wal',types:['postgres'],unit:'bytes'}
     ];
     function metricPoints(series){return (series||[]).flatMap(s=>(s.values||[]).map(v=>({t:new Date(v.timestamp).getTime(),v:Number(v.value)}))).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v));}
-    function drawMetricChart(card,series){
-      const all=metricPoints(series);
-      const svgNS='http://www.w3.org/2000/svg'; const svg=document.createElementNS(svgNS,'svg');svg.setAttribute('viewBox','0 0 600 220');svg.setAttribute('role','img');svg.setAttribute('aria-label','メトリクス折れ線グラフ');
+    function formatMetricHoverValue(value,seriesItem,metricKey){
+      const unit=String(seriesItem?.unit||'').toLowerCase();
+      if(metricKey==='cpu'){
+        const pct=Math.abs(value)<=1?value*100:value;
+        return `${pct.toLocaleString('ja-JP',{maximumFractionDigits:2})}%`;
+      }
+      if(unit.includes('byte')||['memory','disk-usage','disk-capacity','bandwidth-sources','postgres-database-size','postgres-replication-slot-lag','postgres-replication-slot-retained-wal'].includes(metricKey)){
+        const abs=Math.abs(value);const labels=['B','KB','MB','GB','TB'];let n=value,i=0;while(Math.abs(n)>=1024&&i<labels.length-1){n/=1024;i++;}return `${n.toLocaleString('ja-JP',{maximumFractionDigits:2})} ${labels[i]}`;
+      }
+      if(metricKey==='replication-lag')return `${value.toLocaleString('ja-JP',{maximumFractionDigits:3})} 秒`;
+      return `${value.toLocaleString('ja-JP',{maximumFractionDigits:3})}${seriesItem?.unit?` ${seriesItem.unit}`:''}`;
+    }
+    function drawMetricChart(card,series,metricKey){
+      const all=metricPoints(series);if(!all.length){card.textContent='有効なデータがありません。';return;}
+      const svgNS='http://www.w3.org/2000/svg'; const wrap=document.createElement('div');wrap.className='metric-chart-wrap';
+      const svg=document.createElementNS(svgNS,'svg');svg.setAttribute('viewBox','0 0 600 220');svg.setAttribute('role','img');svg.setAttribute('aria-label','メトリクス折れ線グラフ。マウスを置くと時刻と値を表示します。');
       const min=Math.min(...all.map(p=>p.v)),max=Math.max(...all.map(p=>p.v)),span=max-min||1;const left=42,right=588,top=14,bottom=190;
-      for(let i=0;i<4;i++){const y=top+(bottom-top)*i/3;const line=document.createElementNS(svgNS,'line');line.setAttribute('x1',left);line.setAttribute('x2',right);line.setAttribute('y1',y);line.setAttribute('y2',y);line.setAttribute('stroke','currentColor');line.setAttribute('opacity','.13');svg.append(line);}
-      series.forEach((s,si)=>{const vals=(s.values||[]).map(v=>({t:new Date(v.timestamp).getTime(),v:Number(v.value)})).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v)).sort((a,b)=>a.t-b.t);if(!vals.length)return;const t0=Math.min(...all.map(p=>p.t)),t1=Math.max(...all.map(p=>p.t)),dt=t1-t0||1;const pts=vals.map(p=>`${left+(p.t-t0)/dt*(right-left)},${bottom-(p.v-min)/span*(bottom-top)}`).join(' ');const poly=document.createElementNS(svgNS,'polyline');poly.setAttribute('points',pts);poly.setAttribute('fill','none');poly.setAttribute('stroke',`hsl(${(si*83+208)%360} 72% 53%)`);poly.setAttribute('stroke-width','3');poly.setAttribute('stroke-linejoin','round');poly.setAttribute('stroke-linecap','round');svg.append(poly);});
-      const last=[...all].sort((a,b)=>a.t-b.t).at(-1);const meta=document.createElement('div');meta.className='metric-meta';meta.textContent=`最新値：${last.v.toLocaleString('ja-JP',{maximumFractionDigits:3})} · 最小 ${min.toLocaleString('ja-JP',{maximumFractionDigits:2})} · 最大 ${max.toLocaleString('ja-JP',{maximumFractionDigits:2})} · ${series.find(x=>x.unit)?.unit||''}`;card.replaceChildren(svg,meta);
+      for(let i=0;i<4;i++){const y=top+(bottom-top)*i/3;const line=document.createElementNS(svgNS,'line');line.setAttribute('x1',left);line.setAttribute('x2',right);line.setAttribute('y1',y);line.setAttribute('y2',y);line.setAttribute('stroke','currentColor');line.setAttribute('opacity','.13');svg.append(line);const label=document.createElementNS(svgNS,'text');label.setAttribute('x','35');label.setAttribute('y',String(y+3));label.setAttribute('text-anchor','end');label.setAttribute('fill','currentColor');label.setAttribute('opacity','.55');label.setAttribute('font-size','9');label.textContent=(max-(max-min)*i/3).toLocaleString('ja-JP',{maximumFractionDigits:2});svg.append(label);}
+      const t0=Math.min(...all.map(p=>p.t)),t1=Math.max(...all.map(p=>p.t)),dt=t1-t0||1;
+      const plotted=[];
+      series.forEach((s,si)=>{const vals=(s.values||[]).map(v=>({t:new Date(v.timestamp).getTime(),v:Number(v.value)})).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v)).sort((a,b)=>a.t-b.t);if(!vals.length)return;const pts=vals.map(p=>`${left+(p.t-t0)/dt*(right-left)},${bottom-(p.v-min)/span*(bottom-top)}`).join(' ');const poly=document.createElementNS(svgNS,'polyline');poly.setAttribute('points',pts);poly.setAttribute('fill','none');poly.setAttribute('stroke',`hsl(${(si*83+208)%360} 72% 53%)`);poly.setAttribute('stroke-width','3');poly.setAttribute('stroke-linejoin','round');poly.setAttribute('stroke-linecap','round');svg.append(poly);plotted.push({name:s.name||s.metric||`系列 ${si+1}`,unit:s.unit,values:vals,color:`hsl(${(si*83+208)%360} 72% 53%)`});});
+      const xAxis=document.createElementNS(svgNS,'text');xAxis.setAttribute('x',String(left));xAxis.setAttribute('y','208');xAxis.setAttribute('fill','currentColor');xAxis.setAttribute('opacity','.6');xAxis.setAttribute('font-size','9');xAxis.textContent=new Date(t0).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});svg.append(xAxis);
+      const xEnd=document.createElementNS(svgNS,'text');xEnd.setAttribute('x',String(right));xEnd.setAttribute('y','208');xEnd.setAttribute('text-anchor','end');xEnd.setAttribute('fill','currentColor');xEnd.setAttribute('opacity','.6');xEnd.setAttribute('font-size','9');xEnd.textContent=new Date(t1).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});svg.append(xEnd);
+      const hoverLine=document.createElementNS(svgNS,'line');hoverLine.classList.add('metric-hover-line');hoverLine.setAttribute('y1',String(top));hoverLine.setAttribute('y2',String(bottom));hoverLine.style.display='none';svg.append(hoverLine);
+      const hoverDot=document.createElementNS(svgNS,'circle');hoverDot.classList.add('metric-hover-dot');hoverDot.setAttribute('r','5');hoverDot.style.display='none';svg.append(hoverDot);
+      const tooltip=document.createElement('div');tooltip.className='metric-tooltip';tooltip.hidden=true;
+      const hint=document.createElement('div');hint.className='metric-hint';hint.textContent='グラフにマウスを置くか、タッチすると、その時点の値を確認できます。';
+      const showAt=(clientX)=>{const rect=svg.getBoundingClientRect();const viewX=Math.max(left,Math.min(right,left+(clientX-rect.left)/rect.width*600));const time=t0+(viewX-left)/(right-left)*dt;hoverLine.setAttribute('x1',String(viewX));hoverLine.setAttribute('x2',String(viewX));hoverLine.style.display='';tooltip.replaceChildren();const timeLabel=document.createElement('strong');timeLabel.textContent=new Date(time).toLocaleString('ja-JP');tooltip.append(timeLabel);let dotY=bottom;let closestDistance=Infinity;for(const item of plotted){const point=item.values.reduce((best,p)=>Math.abs(p.t-time)<Math.abs(best.t-time)?p:best,item.values[0]);const py=bottom-(point.v-min)/span*(bottom-top);const distance=Math.abs(point.t-time);if(distance<closestDistance){closestDistance=distance;dotY=py;}const row=document.createElement('div');row.className='metric-tooltip-row';const name=document.createElement('span');name.textContent=item.name;const value=document.createElement('b');value.textContent=formatMetricHoverValue(point.v,item,metricKey);row.append(name,value);tooltip.append(row);}hoverDot.setAttribute('cx',String(viewX));hoverDot.setAttribute('cy',String(dotY));hoverDot.style.display='';tooltip.hidden=false;const localX=(viewX/600)*rect.width;tooltip.style.left=`${Math.max(4,Math.min(rect.width-tooltip.offsetWidth-4,localX+12))}px`;tooltip.style.top=`${Math.max(tooltip.offsetHeight/2+4,Math.min(rect.height-tooltip.offsetHeight/2-4,(dotY/220)*rect.height))}px`;};
+      svg.addEventListener('pointermove',e=>showAt(e.clientX));svg.addEventListener('pointerdown',e=>showAt(e.clientX));wrap.addEventListener('pointerleave',()=>{tooltip.hidden=true;hoverLine.style.display='none';hoverDot.style.display='none';});
+      wrap.append(svg,tooltip);const last=[...all].sort((a,b)=>a.t-b.t).at(-1);const meta=document.createElement('div');meta.className='metric-meta';meta.textContent=`最新値：${formatMetricHoverValue(last.v,series.find(x=>x.unit),metricKey)} · 最小 ${formatMetricHoverValue(min,series.find(x=>x.unit),metricKey)} · 最大 ${formatMetricHoverValue(max,series.find(x=>x.unit),metricKey)}`;card.replaceChildren(wrap,meta,hint);
     }
     async function loadMetrics(){
       const service=state.selectedService,grid=$('#metricsGrid');if(!service||!grid)return;const account=state.accounts.find(a=>a.id===service.accountId);if(!account)return;
@@ -1363,9 +1475,14 @@
       const available=results.filter(x=>x.ok);grid.replaceChildren();if(!available.length){const empty=document.createElement('div');empty.className='modal-empty';empty.textContent='表示できるメトリクスデータがありません。';grid.append(empty);return;}
       const selector=document.createElement('nav');selector.className='metric-selector';selector.setAttribute('aria-label','表示するグラフ');const display=document.createElement('section');display.className='metric-display';grid.append(selector,display);
       let active=available[0].def.key;const saved=state.metricVisible.get(service._key)?.selectedMetric;if(available.some(x=>x.def.key===saved))active=saved;
-      const showMetric=(key)=>{const item=available.find(x=>x.def.key===key);if(!item)return;active=key;const prefs=state.metricVisible.get(service._key)||{};prefs.selectedMetric=key;state.metricVisible.set(service._key,prefs);selector.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===key)));const heading=document.createElement('h4');heading.textContent=item.def.label;display.replaceChildren(heading);drawMetricChart(display,item.series);display.prepend(heading);};
+      const showMetric=(key)=>{const item=available.find(x=>x.def.key===key);if(!item)return;active=key;const prefs=state.metricVisible.get(service._key)||{};prefs.selectedMetric=key;state.metricVisible.set(service._key,prefs);selector.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===key)));const heading=document.createElement('h4');heading.textContent=item.def.label;display.replaceChildren(heading);drawMetricChart(display,item.series,item.def.key);display.prepend(heading);display.classList.remove('graph-enter');void display.offsetWidth;display.classList.add('graph-enter');};
       available.forEach(item=>{const button=document.createElement('button');button.type='button';button.className='btn metric-select-btn';button.textContent=item.def.label;button.dataset.key=item.def.key;button.setAttribute('aria-pressed','false');button.addEventListener('click',()=>showMetric(item.def.key));selector.append(button);});showMetric(active);
     }
+    // モーダル内で追加・更新されるAPI結果やフォームにも共通の登場演出を付与。
+    const modalMotionObserver=new MutationObserver(records=>{for(const record of records){for(const node of record.addedNodes){if(node.nodeType!==1)continue;node.classList.add('ui-enter');node.querySelectorAll?.('.history-item,.key-item,.modal-row,.data-table tr,.inline-form').forEach(el=>el.classList.add('ui-enter'));}}});
+    modalMotionObserver.observe($('#dialogBody'),{childList:true,subtree:true});
+    const metricsMotionObserver=new MutationObserver(records=>{for(const record of records){for(const node of record.addedNodes){if(node.nodeType===1)node.classList.add('ui-enter');}}});
+    metricsMotionObserver.observe($('#metricsGrid'),{childList:true});
     function buildModal(service,title){state.activeDialog=service;const body=$('#dialogBody');body.replaceChildren();$('#dialogTitle').textContent=title;$('#dialogSubtitle').textContent=`${service.accountLabel} / ${service.name} / ${service.id}`;if(!detailDialog.open)detailDialog.showModal();return body;}
     async function openEnvironmentVariables(){const service=state.selectedService,body=buildModal(service,'環境変数・シークレット');const account=state.accounts.find(a=>a.id===service.accountId);const wrap=document.createElement('div');wrap.textContent='環境変数を読み込んでいます…';body.append(wrap);try{const data=await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars?limit=100`);const rows=unwrapCollection(data,'envVars').map(x=>x.envVar||x);wrap.replaceChildren();const form=document.createElement('form');form.className='inline-form';const key=document.createElement('input');key.placeholder='KEY';key.required=true;const value=document.createElement('input');value.placeholder='VALUE';value.required=true;value.type='password';const add=document.createElement('button');add.className='btn primary';add.textContent='追加 / 更新';form.append(key,value,add);form.addEventListener('submit',async e=>{e.preventDefault();try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars/${encodeURIComponent(key.value)}`,'PUT',{value:value.value});showToast('環境変数を保存しました。','success');openEnvironmentVariables();}catch(err){showToast(err.message,'error');}});wrap.append(form);const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');head.innerHTML='<th>キー</th><th>値</th><th>操作</th>';table.append(head);for(const item of rows){const tr=document.createElement('tr'),k=document.createElement('td'),v=document.createElement('td'),a=document.createElement('td');k.textContent=item.key||'';const inp=document.createElement('input');inp.type='password';inp.value=item.value||'';inp.autocomplete='off';const reveal=document.createElement('button');reveal.className='btn small';reveal.textContent='表示';reveal.addEventListener('click',()=>inp.type=inp.type==='password'?'text':'password');const save=document.createElement('button');save.className='btn small';save.textContent='保存';save.addEventListener('click',async()=>{try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars/${encodeURIComponent(item.key)}`,'PUT',{value:inp.value});showToast(`${item.key}を更新しました`,'success');}catch(err){showToast(err.message,'error');}});const del=document.createElement('button');del.className='btn small danger';del.textContent='削除';del.addEventListener('click',async()=>{if(!confirm(`${item.key}を削除しますか？`))return;try{await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/env-vars/${encodeURIComponent(item.key)}`,'DELETE');openEnvironmentVariables();}catch(err){showToast(err.message,'error');}});v.append(inp,reveal);a.append(save,del);tr.append(k,v,a);table.append(tr);}wrap.append(table);const note=document.createElement('p');note.className='security-note';note.textContent='値は初期状態で非表示です。Render APIの権限によってはシークレット値を取得できない場合があります。変更後の反映にはデプロイが必要です。';wrap.append(note);}catch(e){wrap.textContent=`取得できませんでした：${e.message}`;}}
     async function openEvents(){const service=state.selectedService,body=buildModal(service,'イベント履歴');const account=state.accounts.find(a=>a.id===service.accountId);const out=document.createElement('div');out.textContent='イベントを取得しています…';body.append(out);try{const data=await proxyRequest(account,`/v1/services/${encodeURIComponent(service.id)}/events?limit=100`);const rows=unwrapCollection(data,'events').map(x=>x.event||x);out.replaceChildren();if(!rows.length){out.textContent='イベントはありません。';return;}for(const ev of rows){const item=document.createElement('div');item.className='history-item';const h=document.createElement('strong');h.textContent=ev.type||'event';const p=document.createElement('p');p.textContent=`${ev.timestamp?new Date(ev.timestamp).toLocaleString('ja-JP'):''} · ${JSON.stringify(ev.details||{})}`;item.append(h,p);out.append(item);}}catch(e){out.textContent=`イベントを取得できませんでした：${e.message}`;}}
